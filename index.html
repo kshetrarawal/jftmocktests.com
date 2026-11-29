@@ -11214,5 +11214,41 @@ function ouRevokeExam(em, key) {
 }
 
 </script>
+<style id="siteNoticeCss">
+#siteNotice{position:fixed;top:0;left:0;right:0;z-index:99998;background:#fff4d6;color:#7a4b00;border-bottom:2px solid #f0c36a;font:600 14px/1.45 Inter,system-ui,sans-serif;padding:10px 44px 10px 16px;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+#siteNotice b{color:#5c3700}
+#siteNotice .sn-en{display:block;font-weight:500;font-size:12.5px;color:#8a5a12;margin-top:2px}
+#siteNotice button{position:absolute;top:6px;right:8px;border:0;background:none;font-size:22px;line-height:1;color:#a06a10;cursor:pointer;padding:4px 6px}
+body.has-notice{padding-top:var(--notice-h,0px)}
+body.has-notice #authModal{top:var(--notice-h,0px)!important}
+body.has-notice.gate #authModal{top:var(--notice-h,0px)!important}
+</style>
+<script>
+/* Asthayi suchana — 30 Nov 2026 din ko 1:45 (Nepal) pachhi aafai lukchha */
+(function () {
+  var END = Date.UTC(2026, 10, 30, 8, 0);   // 1:45 PM Nepal = 08:00 UTC
+  if (Date.now() >= END) return;
+  try { if (sessionStorage.getItem('jft_notice_x') === '1') return; } catch (_) {}
+  function show() {
+    if (document.getElementById('siteNotice')) return;
+    var d = document.createElement('div');
+    d.id = 'siteNotice'; d.setAttribute('role', 'status');
+    d.innerHTML = '⚠️ वेबसाइटमा केही प्राविधिक काम भइरहेको छ। Login र Mock Test <b>आज (नोभेम्बर ३०) दिउँसो १:४५ बजेपछि</b> फेरि पहिलेजस्तै चल्छ। तपाईंको plan र progress सुरक्षित छ। असुविधाको लागि माफ गर्नुहोला 🙏'
+      + '<span class="sn-en">Login and mock tests will work again after 1:45 PM today (30 Nov, Nepal time). Your plan and progress are safe.</span>'
+      + '<button type="button" aria-label="Close">×</button>';
+    document.body.appendChild(d);
+    document.body.classList.add('has-notice');
+    var fit = function () { document.documentElement.style.setProperty('--notice-h', d.offsetHeight + 'px'); };
+    fit(); window.addEventListener('resize', fit);
+    d.querySelector('button').onclick = function () {
+      d.remove(); document.body.classList.remove('has-notice');
+      document.documentElement.style.setProperty('--notice-h', '0px');
+      try { sessionStorage.setItem('jft_notice_x', '1'); } catch (_) {}
+    };
+    setTimeout(function () { if (Date.now() >= END) d.querySelector('button').onclick(); }, Math.max(0, END - Date.now()));
+  }
+  if (document.body) show(); else document.addEventListener('DOMContentLoaded', show);
+})();
+</script>
 </body>
 </html>
