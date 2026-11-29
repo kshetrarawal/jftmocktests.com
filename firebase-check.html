@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ne">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Firebase जाँच — XETRA先生</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<style>
+:root{
+  --bg:#0d1f15; --panel:#122019; --panel2:#1a3626; --line:rgba(233,241,234,.12);
+  --text:#e9f1ea; --muted:#8ca396; --gold:#f5a623; --green:#3d9b52; --coral:#e0564c; --amber:#f5a623;
+}
+*{box-sizing:border-box}
+body{margin:0;padding:32px 18px 70px;background:var(--bg);color:var(--text);line-height:1.6;
+  font-family:'Inter',-apple-system,sans-serif;min-height:100vh}
+.wrap{max-width:640px;margin:0 auto}
+.brand{display:flex;align-items:center;gap:8px;margin-bottom:22px}
+.brand .badge{background:var(--green);color:#08150c;font-weight:900;font-size:11px;letter-spacing:1px;
+  padding:5px 10px;border-radius:6px}
+.brand .name{font-weight:900;color:var(--text);font-size:15px}
+h1{font-size:22px;margin:0 0 4px;font-weight:800;color:var(--text)}
+.sub{color:var(--muted);font-size:13.5px;margin:0 0 24px}
+.tri{display:flex;height:3px;border-radius:3px;overflow:hidden;margin-bottom:26px}
+.tri i{flex:1}.tri i:nth-child(1){background:var(--gold)}.tri i:nth-child(2){background:var(--green)}.tri i:nth-child(3){background:#4FB3E8}
+.row{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:11px;
+  transition:border-color .3s}
+.row h2{font-size:14.5px;margin:0 0 6px;display:flex;align-items:center;gap:10px;font-weight:700}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:0 0 auto;transition:background .3s}
+.ok .dot{background:var(--green)}.bad .dot{background:var(--coral)}.warn .dot{background:var(--amber)}
+.row p{margin:0;font-size:13.5px;color:var(--muted)}
+.row p b{color:var(--text);font-weight:600}
+.row code{background:rgba(255,255,255,.06);padding:1px 6px;border-radius:4px;font-size:12px;color:var(--text)}
+.fix{margin-top:11px;padding:11px 13px;border-radius:8px;background:rgba(224,86,76,.1);
+  border-left:3px solid var(--coral);font-size:12.5px;color:var(--text);display:none}
+.warn .fix{background:rgba(245,166,35,.1);border-left-color:var(--amber)}
+.bad .fix,.warn .fix{display:block}
+.footer{text-align:center;margin-top:26px;font-size:12px;color:var(--muted)}
+.footer a{color:var(--gold);text-decoration:none}
+.spin{display:inline-block;width:9px;height:9px;border-radius:50%;
+  border:1.5px solid var(--muted);border-top-color:transparent;animation:sp .7s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.refresh{display:block;width:100%;margin-top:8px;padding:12px;border-radius:10px;border:1px solid var(--line);
+  background:var(--panel2);color:var(--text);font-family:inherit;font-weight:700;font-size:13px;cursor:pointer}
+.refresh:hover{border-color:var(--gold)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><span class="badge">JFT MOCK</span><span class="name">XETRA先生</span></div>
+  <h1>🩺 Firebase जाँच</h1>
+  <p class="sub">यो page ले तपाईंको Firebase setup को हरेक भाग live जाँचेर देखाउँछ। 🟢 = ठीक, 🟡 = ध्यान दिनुपर्ने, 🔴 = ठीक गर्नुपर्ने।</p>
+  <div class="tri"><i></i><i></i><i></i></div>
+
+  <div class="row" id="r-sdk"><h2><span class="dot"></span>Firebase SDK<span class="spin"></span></h2>
+    <p id="r-sdk-p">जाँच हुँदैछ...</p><div class="fix" id="r-sdk-fix"></div></div>
+
+  <div class="row" id="r-cfg"><h2><span class="dot"></span>Config<span class="spin"></span></h2>
+    <p id="r-cfg-p">जाँच हुँदैछ...</p><div class="fix" id="r-cfg-fix"></div></div>
+
+  <div class="row" id="r-fs"><h2><span class="dot"></span>Firestore Database<span class="spin"></span></h2>
+    <p id="r-fs-p">जाँच हुँदैछ...</p><div class="fix" id="r-fs-fix"></div></div>
+
+  <div class="row" id="r-usercount"><h2><span class="dot"></span>jft_users — कुल User Count<span class="spin"></span></h2>
+    <p id="r-usercount-p">जाँच हुँदैछ...</p><div class="fix" id="r-usercount-fix"></div></div>
+
+  <div class="row" id="r-auth"><h2><span class="dot"></span>Authentication SDK<span class="spin"></span></h2>
+    <p id="r-auth-p">जाँच हुँदैछ...</p><div class="fix" id="r-auth-fix"></div></div>
+
+  <div class="row" id="r-oauth"><h2><span class="dot"></span>Owner Cloud-Auth (यो browser)<span class="spin"></span></h2>
+    <p id="r-oauth-p">जाँच हुँदैछ...</p><div class="fix" id="r-oauth-fix"></div></div>
+
+  <div class="row" id="r-gh"><h2><span class="dot"></span>GitHub Config (यो browser)<span class="spin"></span></h2>
+    <p id="r-gh-p">जाँच हुँदैछ...</p><div class="fix" id="r-gh-fix"></div></div>
+
+  <button class="refresh" onclick="location.reload()">🔄 फेरि जाँच्नुस्</button>
+  <div class="footer">Owner Panel → Settings मा फर्किन <a href="index.html">← index.html</a></div>
+</div>
+
+<script>
+function $(id){ return document.getElementById(id); }
+function setRow(key, state, text, fix){
+  const row = $('r-' + key);
+  row.classList.remove('ok','bad','warn');
+  row.classList.add(state);
+  const spin = row.querySelector('.spin'); if (spin) spin.remove();
+  $('r-' + key + '-p').innerHTML = text;
+  if (fix) $('r-' + key + '-fix').innerHTML = fix;
+}
+function _get(k, d){ try{ const v = localStorage.getItem(k); return v===null ? d : JSON.parse(v); }catch(e){ return d; } }
+
+async function runChecks(){
+  // 1) SDK
+  await new Promise(r => setTimeout(r, 300));
+  if (typeof firebase === 'undefined') {
+    setRow('sdk','bad','❌ Firebase SDK load भएन।','Internet जडान जाँच्नुस्, वा gstatic.com block भएको हुन सक्छ (network/firewall)।');
+    setRow('cfg','bad','SDK नभई config जाँच्न मिल्दैन।');
+    setRow('fs','bad','SDK नभई Firestore जाँच्न मिल्दैन।');
+    setRow('auth','bad','SDK नभई Auth जाँच्न मिल्दैन।');
+    return;
+  }
+  setRow('sdk','ok', '✅ Firebase SDK ठीकसँग load भयो (v10.12.2)।');
+
+  // 2) Config
+  // ⚠️ यो index.html कै हार्डकोड FIREBASE_CONFIG को उस्तै copy हो — index.html मा बदलिए यहाँ पनि
+  // बदल्नुपर्छ, नत्र यो diagnostic page ले गलत/पुरानो project जाँच्न सक्छ।
+  const HARDCODED_FALLBACK_CONFIG = {
+    apiKey:            "AIzaSyAY_jRhAUq8YNRoOwpLQNbsJEY8iB_qnV0",
+    authDomain:        "jftmocktests.firebaseapp.com",
+    projectId:         "jftmocktests",
+    storageBucket:     "jftmocktests.firebasestorage.app",
+    messagingSenderId: "633663643933",
+    appId:             "1:633663643933:web:15a168021ff4ac53ea01f4"
+  };
+  let cfg = null, cfgSource = '';
+  try {
+    const r = await fetch('firebase-config.json?t=' + Date.now(), { cache: 'no-store' });
+    if (r.ok) { const j = await r.json(); if (j && j.apiKey && j.projectId) { cfg = j; cfgSource = 'GitHub-published (firebase-config.json)'; } }
+  } catch (e) {}
+  if (!cfg) {
+    cfg = HARDCODED_FALLBACK_CONFIG; cfgSource = 'index.html को हार्डकोड FIREBASE_CONFIG (fallback)';
+    setRow('cfg','warn','🟡 <code>firebase-config.json</code> फेला परेन — index.html को हार्डकोड <code>FIREBASE_CONFIG</code> प्रयोग गरेर तल जाँचिन्छ।',
+      'Owner Panel → Settings बाट Firebase Config paste र Publish गर्नुभयो भने यहाँ 🟢 देखिनुपर्छ। नगरेको भए, तल Firestore test ले हार्डकोड config नै जाँच्छ — त्यो पास भए यो warning बेवास्ता गर्न मिल्छ।');
+  } else {
+    setRow('cfg','ok', `✅ Config फेला पर्‍यो — <b>${cfgSource}</b><br>Project: <code>${cfg.projectId}</code>`);
+  }
+
+  // 3) Firestore — actual read test (अब माथिकै cfg, जुनसुकै source बाट आए पनि, प्रयोग हुन्छ)
+  try {
+    if (!firebase.apps || !firebase.apps.length) firebase.initializeApp(cfg);
+    const db = firebase.firestore();
+    const snap = await db.collection('jft').doc('settings').get();
+    setRow('fs','ok', snap.exists
+      ? `✅ Firestore सँग जोडियो, data पढियो — सबै ठीक। (${cfgSource})`
+      : `✅ Firestore सँग जोडियो (settings document अझै खाली छ — Owner ले पहिलो Save गरेपछि बन्छ, यो सामान्य हो)। (${cfgSource})`);
+  } catch (e) {
+    const code = e && e.code || '';
+    let fix = 'Firestore Database बनेको छ कि हेर्नुस् (Firebase Console → Build → Firestore Database)।';
+    if (code === 'permission-denied') fix = 'Firestore Rules जाँच्नुस् — <code>jft/settings</code> मा <code>allow read: if true</code> हुनुपर्छ।';
+    setRow('fs','bad', `❌ Firestore पढ्न सकिएन (${cfgSource}) — <code>${code || e.message}</code>`, fix);
+  }
+
+  // 3.5) jft_users — सिधै collection query गरेर, साँच्चै कति document छन् भनेर गन्ने
+  // (Owner Panel को listener/sync लाई बाइपास गरेर — दुई संख्या फरक भए, त्यहीँ समस्या छ भन्ने देखिन्छ)
+  try {
+    const db = firebase.firestore();
+    const snap = await db.collection('jft_users').get();
+    const emails = snap.docs.map(d => d.id);
+    setRow('usercount','ok',
+      `✅ कुल <b>${snap.size}</b> user document फेला परे।<br>` +
+      `<span style="font-size:11px;opacity:.7">पहिलो ५: ${emails.slice(0,5).join(', ') || '—'}</span>`);
+  } catch (e) {
+    const code = e && e.code || '';
+    setRow('usercount','bad', `❌ User count लिन सकिएन — <code>${code || e.message}</code>`,
+      code === 'permission-denied' ? 'Firestore Rules मा jft_users को allow read: if true जाँच्नुस्।' : '');
+  }
+
+  // 4) Auth SDK
+  if (firebase.auth) setRow('auth','ok','✅ Authentication SDK उपलब्ध छ।');
+  else setRow('auth','bad','❌ Authentication SDK load भएन।','firebase-auth-compat.js script tag जाँच्नुस्।');
+
+  // 5) Owner Cloud-Auth (local check + real sign-in attempt)
+  const oEmail = _get('jft_fb_owner_email',''), oPass = _get('jft_fb_owner_pass','');
+  if (!oEmail || !oPass) {
+    setRow('oauth','warn','🟡 यो browser मा Owner Cloud-Auth save गरिएको छैन।','Owner Panel → Settings मा गएर email/password Save & Sign In गर्नुस् — नत्र plan/payment जस्ता owner-only cloud action fail हुन सक्छ।');
+  } else if (cfg && firebase.auth) {
+    try {
+      await firebase.auth().signInWithEmailAndPassword(oEmail, oPass);
+      setRow('oauth','ok', `✅ Sign-in सफल — <code>${oEmail}</code> ले owner-only cloud action गर्न सक्छ।`);
+    } catch (e) {
+      setRow('oauth','bad', `❌ Sign-in असफल — <code>${e.code || e.message}</code>`, 'Firebase Console → Authentication → Users मा यो email/password ठीकसँग बनेको छ कि जाँच्नुस्।');
+    }
+  } else {
+    setRow('oauth','warn','🟡 Config/Auth तयार नभएकोले verify गर्न सकिएन।');
+  }
+
+  // 6) GitHub config (local)
+  const ghRepo = _get('jft_gh_repo',''), ghToken = _get('jft_gh_token','');
+  if (ghRepo && ghToken) setRow('gh','ok', `✅ GitHub Repo <code>${ghRepo}</code> configured छ (यो browser मा)।`);
+  else setRow('gh','warn','🟡 GitHub Repo/Token save गरिएको छैन (यो browser मा)।','Owner Panel → 📝 Tests tab मा GitHub Repo/Branch/Token save गर्नुस् — content upload गर्न यो चाहिन्छ।');
+}
+window.addEventListener('DOMContentLoaded', () => setTimeout(runChecks, 400));
+</script>
+</body>
+</html>

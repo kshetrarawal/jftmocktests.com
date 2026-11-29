@@ -1,0 +1,14 @@
+# Cloudflare Pages — Routing Rules
+# ⚠️ यो file मा जुनसुकै बदलाव गर्दा, /mocktests/* rule नछुनुहोस् — Cloudflare को documented
+# व्यवहार अनुसार, _redirects rule ले file-existence भन्दा सधैं प्राथमिकता पाउँछ। यो rule
+# बिना, तल्लो catch-all ले EXISTING mocktests file लाई पनि homepage मा पठाइदिन्छ।
+
+# Mock test files serve directly (no redirect)
+/mocktests/*            /mocktests/:splat      200
+
+# स्वतन्त्र page हरू — index.html को SPA भित्र होइनन्, आफैं directly serve हुनुपर्छ
+/pdf-view.html*          /pdf-view.html         200
+/firebase-check.html*    /firebase-check.html   200
+
+# Any other unknown URL → homepage
+/*                       /index.html            200

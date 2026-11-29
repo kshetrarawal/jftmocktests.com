@@ -1,0 +1,24 @@
+# Cloudflare Pages — Cache Headers
+
+/
+  Cache-Control: no-store, no-cache, must-revalidate
+  Content-Type: text/html; charset=utf-8
+
+/index.html
+  Cache-Control: no-store, no-cache, must-revalidate
+  Content-Type: text/html; charset=utf-8
+
+/firebase-check.html
+  Cache-Control: no-store, no-cache, must-revalidate
+
+/pdf-view.html
+  Cache-Control: no-store, no-cache, must-revalidate
+
+/mocktests/*
+  Cache-Control: public, max-age=86400
+  Content-Type: text/html; charset=utf-8
+  X-Frame-Options: SAMEORIGIN
+
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN

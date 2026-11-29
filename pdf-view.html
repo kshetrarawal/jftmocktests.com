@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ne">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=2.0">
+<title>Document Viewer — XETRA先生</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+:root{ --forest:#2e7d3f; --forest-d:#0d1f15; --gold:#f5a623; }
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#1a1a1a;font-family:'Inter',sans-serif;overflow:hidden}
+#gate{position:fixed;inset:0;background:var(--forest-d);display:flex;align-items:center;justify-content:center;flex-direction:column;color:#fff;gap:12px;z-index:50}
+#gate .spin{width:28px;height:28px;border-radius:50%;border:3px solid rgba(255,255,255,.2);border-top-color:var(--gold);animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+#gate p{font-size:13px;color:rgba(255,255,255,.55)}
+
+#toolbar{position:fixed;top:0;left:0;right:0;height:52px;background:var(--forest-d);display:flex;align-items:center;gap:6px;padding:0 12px;z-index:20;border-bottom:1px solid rgba(255,255,255,.06)}
+#titleText{color:#fff;font-size:13px;font-weight:700;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:8px}
+#toolbar button{background:rgba(255,255,255,.08);border:none;color:#fff;width:32px;height:32px;border-radius:8px;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:.15s}
+#toolbar button:hover{background:rgba(255,255,255,.16)}
+#toolbar button:active{transform:scale(.92)}
+#pageInfo{color:rgba(255,255,255,.6);font-size:12px;font-weight:700;min-width:56px;text-align:center}
+#brand{display:flex;align-items:center;gap:6px;margin-right:8px}
+#brand span{background:var(--forest);color:#fff;font-size:10px;font-weight:900;padding:3px 7px;border-radius:5px;letter-spacing:.5px}
+
+#canvasWrap{position:absolute;top:52px;left:0;right:0;bottom:0;overflow:auto;display:flex;flex-direction:column;align-items:center;gap:14px;padding:20px 12px 60px;-webkit-user-select:none;user-select:none}
+.pageWrap{position:relative;box-shadow:0 8px 30px rgba(0,0,0,.5);border-radius:4px;background:#2a2a2a}
+.pageWrap canvas{display:block;max-width:100%;height:auto;border-radius:4px}
+.pageWrap .pnum{position:absolute;bottom:-20px;left:50%;transform:translateX(-50%);color:rgba(255,255,255,.25);font-size:10px;font-weight:700}
+#viewer{display:none}
+#errBox{display:none;position:fixed;inset:0;background:var(--forest-d);color:#fff;align-items:center;justify-content:center;flex-direction:column;gap:10px;text-align:center;padding:24px}
+</style>
+</head>
+<body oncontextmenu="return false" onkeydown="return _blockKeys(event)">
+
+<div id="gate">
+  <div class="spin"></div>
+  <p>Access verify हुँदैछ...</p>
+</div>
+
+<div id="errBox">
+  <div style="font-size:15px;font-weight:900">⚠️ Document load हुन सकेन</div>
+  <p style="color:rgba(255,255,255,.5);font-size:13px;max-width:320px">Link सही छैन, वा source ले cross-origin access दिँदैन। Owner लाई सम्पर्क गर्नुस्।</p>
+  <p id="errDetail" style="color:rgba(255,255,255,.3);font-size:11px;max-width:320px;font-family:monospace"></p>
+  <a href="../" style="margin-top:8px;color:var(--gold);font-size:13px;font-weight:700;text-decoration:none">← Home फर्किनुस्</a>
+</div>
+
+<div id="viewer">
+  <div id="toolbar">
+    <button onclick="location.href='../'" title="Home">←</button>
+    <div id="brand"><span>JFT</span></div>
+    <div id="titleText">Document</div>
+    <button onclick="zoomOut()" title="Zoom out">−</button>
+    <button onclick="zoomIn()" title="Zoom in">+</button>
+    <button onclick="prevPage()" title="Previous page">‹</button>
+    <div id="pageInfo">1 / 1</div>
+    <button onclick="nextPage()" title="Next page">›</button>
+  </div>
+  <div id="canvasWrap"></div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════
+   Custom PDF Viewer — browser को native PDF handler (जसमा
+   आफ्नै Download/Print button हुन्छ) बाइपास गरेर, PDF.js ले
+   canvas मा render गर्छ। यसरी Download button कहीं देखिँदैन।
+
+   Token verification मुख्य साइटको मॉक-टेस्ट gate जस्तै — यही
+   secret string मुख्य index.html को TEST_GATE_SECRET सँग मिल्नुपर्छ।
+   ═══════════════════════════════════════════════════════ */
+const GATE_SECRET = "";   // v2.12: yo page aba prayog hudaina — gopya shabda hataiyo
+
+async function sha256Hex(str) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function _blockKeys(e) {
+  const k = (e.key || '').toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && ['s', 'p', 'c', 'u'].includes(k)) { e.preventDefault(); return false; }
+  if (e.key === 'PrintScreen') { try { navigator.clipboard && navigator.clipboard.writeText(''); } catch (_) {} }
+  return true;
+}
+document.addEventListener('copy', e => e.preventDefault());
+
+let pdfDoc = null, curScale = 1.3, totalPages = 0, visiblePage = 1;
+let _pageObserver = null;
+const _renderedPages = new Set();   // कुन page render भइसक्यो भनेर track (दोहोरो render नहोस्)
+
+function showError(err) {
+  document.getElementById('gate').style.display = 'none';
+  document.getElementById('errBox').style.display = 'flex';
+  const msg = err ? String(err.message || err) : '';
+  if (msg) { document.getElementById('errDetail').textContent = msg; console.error('PDF viewer error:', err); }
+}
+
+(async function initGate() {
+  try {
+    const qs = new URLSearchParams(location.search);
+    const src = qs.get('src'), title = qs.get('title') || 'Document';
+    const tok = qs.get('tok'), exp = qs.get('exp'), id = qs.get('id');
+    if (!src || !tok || !exp || !id) { showError(new Error('Link अपुरो छ — src/tok/exp/id मध्ये केही हराएको।')); return; }
+
+    const expected = await sha256Hex(GATE_SECRET + '|' + id + '|' + exp);
+    if (expected !== tok) { showError(new Error('Token मिलेन — link गलत तरिकाले copy भएको वा छेडछाड भएको हुनसक्छ।')); return; }
+    if (Date.now() >= +exp) { showError(new Error('Link को समय सकियो (३० मिनेट) — फेरि content item मा गएर खोल्नुस्।')); return; }
+
+    document.getElementById('titleText').textContent = decodeURIComponent(title);
+    document.getElementById('gate').style.display = 'none';
+    document.getElementById('viewer').style.display = 'block';
+    loadPdf(decodeURIComponent(src));
+  } catch (e) { showError(e); }
+})();
+
+// Primary CDN (cdnjs) ले pdfjsLib load नगरे, ~3 सेकेन्डपछि दोस्रो CDN (jsdelivr) बाट फेरि try
+let _fallbackTried = false;
+function _tryFallbackCdn() {
+  if (_fallbackTried || typeof pdfjsLib !== 'undefined') return;
+  _fallbackTried = true;
+  const s = document.createElement('script');
+  s.src = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
+  document.head.appendChild(s);
+}
+setTimeout(_tryFallbackCdn, 3000);
+
+function waitForPdfJs(cb, tries) {
+  tries = tries || 0;
+  if (typeof pdfjsLib !== 'undefined') { cb(); return; }
+  if (tries > 100) { showError(new Error('PDF library load हुन सकेन (network वा CDN block भएको हुनसक्छ)।')); return; }   // ~10 सेकेन्ड कुरेर पनि load नभए
+  setTimeout(() => waitForPdfJs(cb, tries + 1), 100);
+}
+
+function loadPdf(url) {
+  waitForPdfJs(() => {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = typeof pdfjsLib.version !== 'undefined' && pdfjsLib.version.startsWith('3.')
+      ? 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'
+      : 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+    pdfjsLib.getDocument(url).promise.then(pdf => {
+      pdfDoc = pdf;
+      totalPages = pdf.numPages;
+      buildPageSkeletons();
+    }).catch(err => showError(err));
+  });
+}
+
+// हरेक page को लागि खाली placeholder canvas बनाउने (सबै एकैचोटि होइन) —
+// scroll हुँदै जाँदा IntersectionObserver ले नजिक आएको मात्र वास्तविक render गर्छ।
+function buildPageSkeletons() {
+  const wrap = document.getElementById('canvasWrap');
+  wrap.innerHTML = '';
+  document.getElementById('pageInfo').textContent = `1 / ${totalPages}`;
+
+  pdfDoc.getPage(1).then(page => {
+    const vp = page.getViewport({ scale: curScale });
+    for (let n = 1; n <= totalPages; n++) {
+      const div = document.createElement('div');
+      div.className = 'pageWrap';
+      div.dataset.page = n;
+      div.style.width = vp.width + 'px';
+      div.style.height = vp.height + 'px';
+      const canvas = document.createElement('canvas');
+      div.appendChild(canvas);
+      const pnum = document.createElement('div');
+      pnum.className = 'pnum'; pnum.textContent = n + ' / ' + totalPages;
+      div.appendChild(pnum);
+      wrap.appendChild(div);
+    }
+    _renderedPages.clear();
+    renderPage(1);        // पहिलो page तुरुन्तै
+    if (totalPages > 1) renderPage(2);   // दोस्रो पनि पहिल्यै (smooth scroll को लागि)
+    setupObserver();
+  }).catch(err => showError(err));
+}
+
+function setupObserver() {
+  if (_pageObserver) _pageObserver.disconnect();
+  _pageObserver = new IntersectionObserver((entries) => {
+    entries.forEach(en => {
+      const n = +en.target.dataset.page;
+      if (en.isIntersecting) {
+        renderPage(n);
+        renderPage(n + 1);   // अगाडिको page पनि पहिल्यै तयार राख्ने
+        visiblePage = n;
+        document.getElementById('pageInfo').textContent = `${n} / ${totalPages}`;
+      }
+    });
+  }, { root: document.getElementById('canvasWrap'), rootMargin: '400px 0px', threshold: 0.15 });
+  document.querySelectorAll('.pageWrap').forEach(el => _pageObserver.observe(el));
+}
+
+function renderPage(num) {
+  if (!pdfDoc || num < 1 || num > totalPages || _renderedPages.has(num)) return;
+  _renderedPages.add(num);
+  pdfDoc.getPage(num).then(page => {
+    const viewport = page.getViewport({ scale: curScale });
+    const div = document.querySelector(`.pageWrap[data-page="${num}"]`);
+    if (!div) return;
+    const canvas = div.querySelector('canvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = viewport.width; canvas.height = viewport.height;
+    div.style.width = viewport.width + 'px'; div.style.height = viewport.height + 'px';
+    page.render({ canvasContext: ctx, viewport }).promise.catch(err => showError(err));
+  }).catch(err => showError(err));
+}
+
+function jumpToPage(num) {
+  const div = document.querySelector(`.pageWrap[data-page="${num}"]`);
+  if (div) div.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function nextPage() { if (visiblePage < totalPages) jumpToPage(visiblePage + 1); }
+function prevPage() { if (visiblePage > 1) jumpToPage(visiblePage - 1); }
+
+// Zoom — सबै page फेरि render गर्नुपर्छ (size बदलिने भएकोले)
+function rezoomAll() {
+  _renderedPages.clear();
+  document.querySelectorAll('.pageWrap').forEach(div => {
+    pdfDoc.getPage(+div.dataset.page).then(page => {
+      const vp = page.getViewport({ scale: curScale });
+      div.style.width = vp.width + 'px'; div.style.height = vp.height + 'px';
+    });
+  });
+  renderPage(visiblePage); renderPage(visiblePage + 1); renderPage(visiblePage - 1);
+}
+function zoomIn() { curScale = Math.min(3, curScale + 0.25); rezoomAll(); }
+function zoomOut() { curScale = Math.max(0.5, curScale - 0.25); rezoomAll(); }
+</script>
+</body>
+</html>

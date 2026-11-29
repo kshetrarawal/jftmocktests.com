@@ -9,7 +9,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>JFT MOCK TEST | JFT-Basic Mock Tests Nepal</title>
-<meta name="jft-build" content="v2.13.3 — owner logs in from the normal login box">
+<meta name="jft-build" content="v2.16.1 — login: Continue with Gmail, Create an ID">
 <script src="https://cdn.tailwindcss.com"></script>
 <!-- ═══ Firebase SDK (Realtime Cloud Sync) — defer  page slow हुँदैन ═══ -->
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -2761,6 +2761,7 @@ let _usersTabRenderTimer = null;
 /* v2 */ function _debouncedRenderUsersTab() { _set('jft_users', APP.users); _ownerRefresh('users'); }
 
 /* v2 */ function fbAttachOwnerListeners() {
+  if (typeof _pubRealtime === 'function') _pubRealtime();   // v2.14: owner lai realtime
   if (!_fbReady || _ownerListenersAttached) return;
   const au = typeof _authUser === 'function' ? _authUser() : null;
   if (typeof _isOwnerEmail === 'function' && !(au && _isOwnerEmail(au.email))) return;   // owner login nabhai cloud data padhna mildaina
@@ -2801,13 +2802,17 @@ let _usersTabRenderTimer = null;
     _ownerRefresh('payments');
   }, _ownerListenerFailed));
 
-  _ownerUnsubs.push(_fbDB.collection('jft_notifications').where('target', '==', 'owner').onSnapshot(snap => {
+  // v2.14: suru dekhi ka sabai notification padhnu ko satta pachhillo 150 matra (owner ko filter yahi)
+  _ownerUnsubs.push(_fbDB.collection('jft_notifications').orderBy('ts', 'desc').limit(150).onSnapshot(snap => {
     const map = {}; (APP.notifOwner || []).forEach(n => map[n.id] = n);
     snap.docChanges().forEach(ch => {
       if (ch.type === 'removed') { delete map[ch.doc.id]; return; }
-      map[ch.doc.id] = { id: ch.doc.id, ...ch.doc.data() };
+      const d = ch.doc.data() || {};
+      if (d.target !== 'owner') return;
+      map[ch.doc.id] = { id: ch.doc.id, ...d };
     });
     APP.notifOwner = Object.values(map).sort((a, b) => new Date(b.ts || 0) - new Date(a.ts || 0)).slice(0, 100);
+    if (typeof _notifPopFrom === 'function') _notifPopFrom(snap, 'owner');
     _set('jft_notif_owner', APP.notifOwner);
     refreshNotifBadges();
     _markLive();
@@ -2855,6 +2860,7 @@ let _fbMyNotifUnsub = null;
         map[ch.doc.id] = { id: ch.doc.id, ...ch.doc.data() };
       });
       APP.notifUser = Object.values(map).sort((a, b) => new Date(b.ts || 0) - new Date(a.ts || 0)).slice(0, 100);
+      if (typeof _notifPopFrom === 'function') _notifPopFrom(snap, 'user');
       _set('jft_notif_user', APP.notifUser);
       refreshNotifBadges();
       _udLiveLastSync = Date.now();
@@ -2920,6 +2926,86 @@ function markAllNotifRead(scope) {
   toggleNotifPanel(scope); toggleNotifPanel(scope);   // panel रि-रेन्डर
 }
 
+/* ═══ v2.14: Public data (settings, tests, reviews…) Worker bata cache — Firestore reads ghataune ═══
+   Sabai visitor le Firestore ma ~11 doc + sabai review padhnu ko satta Worker ko /public/bundle
+   (cache) bata linchha. Owner le kehi badalna sath jft/pubver badalinchha, ani khulla bhaeka sabai page le
+   turuntai naya data linchhan (sano 1 doc matra sunne). Owner lai realtime. Worker nachale pahile jastai Firebase. */
+const _PUB = { h: {}, rt: false, timer: null, v: -1, busy: false, again: 0, vUnsub: null, bumpT: null };
+// Owner le public data badalda version badhaune → visitor ko page turuntai naya data linchha
+function _pubBump() {
+  clearTimeout(_PUB.bumpT);
+  _PUB.bumpT = setTimeout(() => {
+    try { _fbDB.collection('jft').doc('pubver').set({ v: Date.now() }).catch(e => console.warn('pubver', e.code || e)); } catch (_) {}
+  }, 1200);
+}
+function _pubWorker() { return String((APP.settings || {}).payWorkerUrl || 'https://weathered-paper-bb5b.kshetrarawal070.workers.dev').replace(/\/+$/, ''); }
+function _pubRef(id) { return id === '#reviews' ? _fbDB.collection('jft_reviews') : _fbDB.collection('jft').doc(id); }
+function _pubListen(id) {
+  const h = _PUB.h[id];
+  if (!h || h.unsub || !_fbDB) return;
+  const fn = snap => {
+    try { if (APP.isOwner && snap && snap.metadata && snap.metadata.hasPendingWrites) _pubBump(); } catch (_) {}
+    return h.onNext(snap);
+  };
+  try { h.unsub = _pubRef(id).onSnapshot(fn, h.onErr); } catch (e) { console.warn('pub listen', id, e); }
+}
+function _fbPub(id, onNext, onErr) {
+  _PUB.h[id] = { onNext, onErr };
+  if (_PUB.rt) _pubListen(id);
+}
+function _pubRealtime() {
+  _PUB.rt = true;
+  clearInterval(_PUB.timer); _PUB.timer = null;
+  if (_PUB.vUnsub) { try { _PUB.vUnsub(); } catch (_) {} _PUB.vUnsub = null; }
+  Object.keys(_PUB.h).forEach(_pubListen);
+}
+// Visitor: jft/pubver (1 sano doc) sunne — owner le badalna sath naya bundle line
+function _pubStart() {
+  if (_PUB.rt) return;
+  let got = false;
+  const go = v => { got = true; _pubLoad(v); };
+  try {
+    _PUB.vUnsub = _fbDB.collection('jft').doc('pubver').onSnapshot(
+      snap => go(snap.exists ? (+(snap.data() || {}).v || 0) : 0),
+      () => { if (!got) go(0); });
+  } catch (_) { go(0); }
+  setTimeout(() => { if (!got) go(0); }, 4000);   // pubver dhilo bhae pani page parkhirahanna
+}
+async function _pubLoad(v) {
+  if (_PUB.rt) return;
+  v = +v || 0;
+  if (v <= _PUB.v && v !== 0) return;                 // yo version pahile nai liyo
+  if (_PUB.busy) { _PUB.again = Math.max(_PUB.again, v || 1); return; }
+  _PUB.busy = true;
+  try {
+    const r = await fetch(_pubWorker() + '/public/bundle?v=' + v, { cache: 'no-store' });
+    if (!r.ok) throw new Error('bundle ' + r.status);
+    const b = await r.json();
+    if (_PUB.rt || !b || typeof b.docs !== 'object') { if (!_PUB.rt) throw new Error('bad bundle'); return; }
+    Object.entries(_PUB.h).forEach(([id, h]) => {
+      try {
+        if (id === '#reviews') {
+          if (!Array.isArray(b.reviews)) return;
+          const list = b.reviews;
+          h.onNext({ _bundle: true, docChanges: () => list.map(rv => ({ type: 'added', doc: { id: rv.id, data: () => rv.data || {} } })) });
+        } else if (Object.prototype.hasOwnProperty.call(b.docs, id)) {
+          const d = b.docs[id];
+          h.onNext({ exists: d != null, data: () => d || {} });
+        }
+      } catch (e) { console.warn('pub apply', id, e); }
+    });
+    _PUB.v = Math.max(_PUB.v, v, +b.v || 0);
+    if (typeof _fbStatus === 'function') _fbStatus('🟢 synced', '#16a34a');
+    if (!_PUB.timer) _PUB.timer = setInterval(() => { if (!document.hidden) { const x = _PUB.v; _PUB.v = -1; _pubLoad(Math.max(x, 0)); } }, 30 * 60 * 1000);
+  } catch (e) {
+    console.warn('public bundle unavailable — using Firebase directly', e && e.message);
+    _pubRealtime();
+  } finally {
+    _PUB.busy = false;
+    if (_PUB.again && !_PUB.rt) { const a = _PUB.again; _PUB.again = 0; if (a > _PUB.v) _pubLoad(a); }
+  }
+}
+
 async function fbInit() {
   try {
     if (typeof firebase === 'undefined') { _fbStatus('⚪ SDK did not load (offline?)'); return; }
@@ -2942,13 +3028,15 @@ async function fbInit() {
     firebase.initializeApp(cfg);
     _fbConfigCache = cfg;   // ★ User-facing Google Sign-In ’s लागि secondary app मा पुनःप्रयोग गर्न
     _fbDB = firebase.firestore();
+    // v2.14: offline cache — 30 minute bhitra reload garda badaleko data matra padhinchha (Firestore reads ghatchha)
+    try { _fbDB.enablePersistence({ synchronizeTabs: true }).catch(() => {}); } catch (_) {}
     _fbReady = true;
     _fbStatus('🟡 connecting...', '#ca8a04');
 
     // ── 1) REALTIME FETCH: onSnapshot ──
     // Firestore ’s jft/settings बदलिनेबित्तिकै सबै user ’s
     // price, packages, texts right away update हुन्छ।
-    _fbDB.collection('jft').doc('settings').onSnapshot(snap => {
+    _fbPub('settings', snap => {
       if (!snap.exists) { _fbStatus('🟢 connected (no cloud data yet — created when the owner saves)', '#16a34a'); return; }
       const remote = snap.data() || {};
       const js = JSON.stringify(remote);
@@ -2968,7 +3056,7 @@ async function fbInit() {
     });
 
     // ── QR CODES realtime — Owner  crop/upload/remove गरे’s QR सबै device मा right away ──
-    _fbDB.collection('jft').doc('qr').onSnapshot(snap => {
+    _fbPub('qr', snap => {
       if (!snap.exists) return;
       const d = snap.data() || {};
       if (d.esewa)  _set('jft_eq', d.esewa);  else localStorage.removeItem('jft_eq');
@@ -2983,7 +3071,7 @@ async function fbInit() {
     if (APP.isOwner) fbAttachOwnerListeners();
 
     // ── PROMOS realtime — owner  code create/edit/delete/toggle गरे’s right away सबैतिर ──
-    _fbDB.collection('jft').doc('promos').onSnapshot(snap => {
+    _fbPub('promos', snap => {
       if (!snap.exists) return;
       APP.promos = (snap.data() || {}).data || APP.promos;
       // Applied promo भए’s user ’s लागि — नयाँ field (amount/expiry/active) right away refresh
@@ -2998,7 +3086,7 @@ async function fbInit() {
     }, err => console.warn('🔴 promos sync error:', err.code || err));
 
     // ── FAQ realtime ──
-    _fbDB.collection('jft').doc('faq').onSnapshot(snap => {
+    _fbPub('faq', snap => {
       if (!snap.exists) return;
       APP.faq = (snap.data() || {}).items || APP.faq;
       _set('jft_faq', APP.faq);
@@ -3007,7 +3095,7 @@ async function fbInit() {
     }, err => console.warn('🔴 FAQ sync error:', err.code || err));
 
     // ── CATEGORIES realtime — owner  category add/edit/delete गरे right away सबैतिर ──
-    _fbDB.collection('jft').doc('categories').onSnapshot(snap => {
+    _fbPub('categories', snap => {
       if (!snap.exists) return;
       const list = (snap.data() || {}).list;
       if (Array.isArray(list) && list.length) {
@@ -3019,7 +3107,7 @@ async function fbInit() {
     }, err => console.warn('🔴 categories sync error:', err.code || err));
 
     // ── CONTENT LIBRARY realtime — link/file दुवै moreे’s right away सबैतिर देखिने ──
-    _fbDB.collection('jft').doc('content').onSnapshot(snap => {
+    _fbPub('content', snap => {
       if (!snap.exists) return;
       const data = (snap.data() || {}).data;
       if (data && typeof data === 'object') {
@@ -3031,7 +3119,8 @@ async function fbInit() {
     }, err => console.warn('🔴 content-library sync error:', err.code || err));
 
     // ── REVIEWS realtime — जो-’sही नयाँ review submit गरे पनि, owner  approve गरे पनि right away ──
-    _fbDB.collection('jft_reviews').onSnapshot(snap => {
+    _fbPub('#reviews', snap => {
+      if (snap._bundle) APP.reviews = [];   // v2.14: Worker bundle = pachhillo reviews matra
       const map = {}; APP.reviews.forEach(r => map[r.id] = r);
       snap.docChanges().forEach(ch => {
         if (ch.type === 'removed') { delete map[ch.doc.id]; return; }
@@ -3044,7 +3133,7 @@ async function fbInit() {
     }, err => console.warn('🔴 reviews sync error:', err.code || err));
 
     // ── TEST hide/free overrides realtime ──
-    _fbDB.collection('jft').doc('testOverrides').onSnapshot(snap => {
+    _fbPub('testOverrides', snap => {
       if (!snap.exists) return;
       const d = snap.data() || {};
       if (d.ver !== TESTS_VERSION) return;   // पुरानो version ’s override लागू नगर्ने
@@ -3056,7 +3145,7 @@ async function fbInit() {
     }, err => console.warn('🔴 test-overrides sync error:', err.code || err));
 
     // ── Link-Paste Mock Tests realtime — GitHub नचाहिने test right away सबैतिर ──
-    _fbDB.collection('jft').doc('testsExtra').onSnapshot(snap => {
+    _fbPub('testsExtra', snap => {
       if (!snap.exists) return;
       const list = (snap.data() || {}).list;
       if (Array.isArray(list)) {
@@ -3069,7 +3158,7 @@ async function fbInit() {
     }, err => console.warn('🔴 tests-extra sync error:', err.code || err));
 
     // ── हटाइएका Test ID realtime — Remove थिचे’s right away सबैतिर लागू हुने ──
-    _fbDB.collection('jft').doc('removedTestIds').onSnapshot(snap => {
+    _fbPub('removedTestIds', snap => {
       if (!snap.exists) return;
       const ids = (snap.data() || {}).ids;
       if (Array.isArray(ids)) {
@@ -3082,7 +3171,7 @@ async function fbInit() {
     }, err => console.warn('🔴 removed-tests sync error:', err.code || err));
 
     // ── स्थायी रूपमा हटाइएका User email realtime — सबै device/tab मा right away लागू ──
-    _fbDB.collection('jft').doc('deletedUserEmails').onSnapshot(snap => {
+    _fbPub('deletedUserEmails', snap => {
       if (!snap.exists) return;
       const emails = (snap.data() || {}).emails;
       if (Array.isArray(emails)) {
@@ -3095,7 +3184,7 @@ async function fbInit() {
     }, err => console.warn('🔴 deleted-users sync error:', err.code || err));
 
     // ── OAuth Client IDs realtime ──
-    _fbDB.collection('jft').doc('oauth').onSnapshot(snap => {
+    _fbPub('oauth', snap => {
       if (!snap.exists) return;
       const d = snap.data() || {};
       _set('jft_google_client_id', d.googleClientId || '');
@@ -3107,6 +3196,12 @@ async function fbInit() {
       if (typeof updateOAuthBadges === 'function') try { updateOAuthBadges(); } catch (_) {}
       if (APP.isOwner && typeof oTabActive !== 'undefined' && oTabActive === 'content') { try { renderOwnerTab('content'); } catch (_) {} }
     }, err => console.warn('🔴 OAuth sync error:', err.code || err));
+
+    // v2.15: naya exam (Kaigo …) ko list ra test
+    _fbPub('exams', snap => { if (typeof _examsApply === 'function') _examsApply(snap.exists ? ((snap.data() || {}).list || []) : []); }, err => console.warn('exams sync', err.code || err));
+
+    // v2.14: visitor/student le yi public data Worker bata — owner le badalna sath turuntai; owner lai realtime
+    if (APP.isOwner) _pubRealtime(); else _pubStart();
 
     // पहिलो पटक connect हुँदा — owner ’s यो device मा भइरहे’s local data (जस्तै पहिल्यै
     // registered testing account) cloud मा पठाउने। Regular visitor ’s local data पहिल्यै
@@ -4260,17 +4355,18 @@ function renderPayStep1() {
              <span class="text-4xl mb-2">📱</span>
              <span class="text-xs">${isE?'eSewa':'Khalti'} QR<br>Add it from the Owner Panel</span>
            </div>`}
-      <div class="mt-3 text-gray-500 text-sm font-semibold">📷 ${isE?'eSewa':'Khalti'} app, scan the QR above</div>
+      ${qr ? `<button type="button" onclick="_saveQR('${isE ? 'esewa' : 'khalti'}')" class="mt-3 inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-black" style="background:#e8f5ee;color:#0b5e3f;border:1.5px solid #bfe3cf">📥 Save QR to your phone</button>` : ''}
+      <div class="mt-2 text-gray-500 text-xs font-semibold">Pay to this QR from <b>any bank app, eSewa or Khalti</b></div>
     </div>
 
     <!-- Instructions -->
     <div class="rounded-xl p-4 mb-4 text-sm space-y-1.5" style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534">
-      <div class="font-black text-base mb-2">📋 Payment Steps:</div>
-      <div>1️⃣ Open the ${isE?'eSewa':'Khalti'} app → <strong>Scan &amp; Pay</strong></div>
-      <div>2️⃣ <strong>Scan the QR code</strong> above</div>
-      <div>3️⃣ Amount: <strong class="text-xl">NPR ${fin}</strong>${(p?.orig||0) > fin ? ` <span class="text-sm line-through text-gray-400">NPR ${p?.orig}</span>` : ''}  enter</div>
-      <div>4️⃣ Pay → <strong>take a screenshot</strong></div>
-      <div>5️⃣ Tap the "Next" button below</div>
+      <div class="font-black text-base mb-2">📋 How to pay:</div>
+      <div>1️⃣ Tap <strong>📥 Save QR</strong> (or scan it from another phone)</div>
+      <div>2️⃣ Open <strong>your bank app, eSewa or Khalti</strong> → <strong>Scan / Pay by QR</strong> → choose the saved QR photo from your gallery</div>
+      <div>3️⃣ Pay <strong class="text-xl">NPR ${fin}</strong>${(p?.orig||0) > fin ? ` <span class="text-sm line-through text-gray-400">NPR ${p?.orig}</span>` : ''}</div>
+      <div>4️⃣ <strong>Take a screenshot</strong> of the payment success screen</div>
+      <div>5️⃣ Tap <strong>Next</strong>, upload the screenshot and the transaction ID</div>
     </div>
 
     <!-- Plan summary chip -->
@@ -4357,11 +4453,11 @@ function renderPayStep2() {
 
       <!-- Transaction ID -->
       <div class="mb-4">
-        <label class="text-xs font-bold text-gray-600 uppercase tracking-wide block mb-2">Transaction ID (Txn ID) *</label>
+        <label class="text-xs font-bold text-gray-600 uppercase tracking-wide block mb-2">Transaction ID / Reference no. *</label>
         <input id="txnIdInp" type="text" maxlength="50"
                class="w-full rounded-xl border-2 border-gray-200 focus:border-forest-500 px-4 py-3 text-sm font-semibold outline-none transition-colors"
                placeholder="e.g. TXN1234567890 (copy it from the eSewa/Khalti app)">
-        <p class="text-[11px] text-gray-400 mt-1">eSewa: History → Transaction Details → copy the TxnID</p>
+        <p class="text-[11px] text-gray-400 mt-1">It is on the payment success screen (eSewa: History → Transaction Details). <b style="color:#b91c1c">Never type your PIN or password here.</b></p>
       </div>
 
       <!-- Note -->
@@ -4453,6 +4549,9 @@ function submitPayment() {
     categoryKey:  p?.categoryKey || null,
     isContentItem: !!p?.isContentItem,
     itemId:       p?.itemId ?? null,
+    isExam:       !!p?.isExam,                 // v2.15: Kaigo jasto naya exam ko plan
+    examKey:      p?.examKey || null,
+    examTier:     p?.examTier || null,
   };
 
   APP.payments.push(record);
@@ -4488,8 +4587,9 @@ function renderPayStep3(payId) {
       <div class="text-6xl mb-4">⏳</div>
       <div class="text-gray-800 font-black text-xl mb-2">Payment Submitted!</div>
       <div class="text-gray-500 text-sm mb-5 leading-relaxed">
-        Your payment was submitted successfully.<br>
-        after the admin verifies it <strong>automatically access activate</strong> .
+        Thank you! We received your payment details.<br>
+        <strong>Your plan will be activated after a short while</strong>, once we check the payment.<br>
+        Please wait — you will get a <strong>notification</strong> as soon as it is active.
       </div>
 
       <!-- Receipt Card -->
@@ -4505,7 +4605,8 @@ function renderPayStep3(payId) {
       </div>
 
       <div class="rounded-xl p-3 text-xs leading-relaxed mb-5" style="background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af">
-        💡 You will get a notification when access is activated. Your dashboard updates automatically.
+        🔔 Check <b>Notifications</b> to see whether your plan is active. Your dashboard also updates by itself.
+        <div style="margin-top:8px"><button type="button" onclick="closeModal('payModal');APP._udTab='notifs';showUserDash(true)" style="background:#1e40af;color:#fff;border:0;border-radius:10px;padding:8px 14px;font-weight:800;cursor:pointer">🔔 Open notifications</button></div>
       </div>
 
       <button onclick="closeModal('payModal');document.getElementById('payMethodTabs').style.display=''" class="w-full py-3.5 rounded-xl text-white font-black text-sm" style="background:#0b5e3f">
@@ -4796,17 +4897,16 @@ let _resetPendingEmail = null;
   }
 
   if (mode === 'login') {
-    _afHead('Welcome back', `New here? <a onclick="switchAuthTab('register')" ${_LINK}>Create a free account</a>`);
+    _afHead('Welcome back', 'Log in with your email and password.');
     body.innerHTML = `
       <div id="liErr" class="af-alert"></div>
-      ${social('Continue with Google')}
       <form onsubmit="event.preventDefault();doLogin()" novalidate>
         <div class="af-field">
           <label class="af-label" for="liE">Email</label>
           <input id="liE" type="email" inputmode="email" autocomplete="username" placeholder="name@gmail.com" class="af-input">
         </div>
         <div class="af-field">
-          <label class="af-label" for="liP">Password <a onclick="showForgotPasswordView()">Forgot password?</a></label>
+          <label class="af-label" for="liP">Password</label>
           <div class="af-input-wrap">
             <input id="liP" type="password" autocomplete="current-password" placeholder="Your password" class="af-input" style="padding-right:64px">
             <button type="button" class="af-eye" onclick="_afEye('liP',this)">Show</button>
@@ -4814,13 +4914,17 @@ let _resetPendingEmail = null;
         </div>
         <label class="af-check"><input type="checkbox" id="liRemember" checked> Keep me logged in on this device</label>
         <button type="submit" id="liBtn" class="af-btn af-btn-pri" style="margin-top:6px">Log in</button>
-      </form>`;   // v2.13.3: Owner login button hatayo — owner le yahi box ma aaphno email halchha
+      </form>
+      <p class="af-forgot"><a onclick="showForgotPasswordView()">Forgot password?</a></p>
+      <div style="height:6px"></div>
+      ${social('Continue with Gmail').replace(/<div class="af-divider">[^<]*<\/div>\s*$/, '')}
+      <p class="af-create"><a id="liRegBtn" onclick="switchAuthTab('register')">Create an ID</a></p>`;   // v2.16.1   // v2.16: email login pahila, ani Register / Google, tala Forgot password
     setTimeout(() => { const e = document.getElementById('liE'); if (e && window.innerWidth > 640) e.focus(); }, 60);
   } else {
     _afHead('Create your free account', `Already have an account? <a onclick="switchAuthTab('login')" ${_LINK}>Log in</a>`);
     body.innerHTML = `
       <div id="rgErr" class="af-alert"></div>
-      ${social('Sign up with Google')}
+      ${social('Sign up with Gmail')}
       <form onsubmit="event.preventDefault();doRegister()" novalidate>
         <div class="af-field">
           <label class="af-label" for="rgN">Full name</label>
@@ -5309,8 +5413,9 @@ function showOAuthSetupGuide(provider) {
 function doOwnerLogout() { APP.isOwner = false; _set('jft_owner', false); if (typeof fbOwnerSignOut === 'function') fbOwnerSignOut(); location.href = location.pathname; }
 
 // ===== PROFILE MODAL =====
-/* v2 */ function renderProfile() {
-  if (!APP.user) return;
+/* v2.15: profile aba Dashboard bhitrai dekhinchha (modal haina) */
+function _profileHTML() {
+  if (!APP.user) return '';
   const u = APP.users[APP.user] || {};
   const tests = APP.tests.filter(t => !t.hidden && t.status !== 'draft');
   const done = (u.completed || []).filter(id => tests.some(t => t.id === id));
@@ -5321,7 +5426,7 @@ function doOwnerLogout() { APP.isOwner = false; _set('jft_owner', false); if (ty
   const left = u.planExpiry && plan !== 'free' ? Math.max(0, Math.ceil((new Date(u.planExpiry) - Date.now()) / 86400000)) : null;
   const P = getPlans();
   const access = (plan === 'premium' ? 'All mock tests' : P[plan] ? P[plan].tests + ' mock tests' : 'Free mock tests only') + _studyPlansText(u);
-  document.getElementById('profileBody').innerHTML = `
+  return `
     <div class="pf">
       <div class="pf-head">
         <span class="pf-av">${u.picture ? `<img src="${_esc(u.picture)}" alt="" referrerpolicy="no-referrer">` : _esc((u.name || APP.user)[0].toUpperCase())}</span>
@@ -5362,8 +5467,8 @@ function doOwnerLogout() { APP.isOwner = false; _set('jft_owner', false); if (ty
         <button onclick="if(confirm('Log out?')){closeModal('profileModal');doLogout()}" class="pf-ghost danger">Log out</button>
       </div>
     </div>`;
-  openModal('profileModal');
 }
+function renderProfile() { if (APP.user) _udGoProfile(); }
 
 function applyProfilePromo() {
   const code = document.getElementById('profilePromo')?.value?.trim().toUpperCase();
@@ -5378,7 +5483,7 @@ function applyProfilePromo() {
   APP.users[APP.user].name = n; save('users'); applyBars();
   if (typeof _udRefresh === 'function') _udRefresh();
   showToast('✅ Name updated', 'success');
-  renderProfile();
+  renderUserDash();
 }
 /* v2 */ function toggleDark() { applyAppearance(); }
 function setBright(v) { APP.bright = parseInt(v); _set('jft_bright', APP.bright); document.getElementById('brVal').textContent = v + '%'; applyAppearance(); }
@@ -5501,8 +5606,11 @@ function oSwitch(t, btn) {
   const today = users.filter(([, u]) => joinedTs(u) >= startToday.getTime()).length;
   const wk = users.filter(([, u]) => joinedTs(u) >= now - 7 * _DAY).length;
   const wkPrev = users.filter(([, u]) => joinedTs(u) >= now - 14 * _DAY && joinedTs(u) < now - 7 * _DAY).length;
-  const active = users.filter(([, u]) => u.plan && u.plan !== 'free' && !planIsExpired(u));
-  const expSoon = active.filter(([, u]) => u.planExpiry && new Date(u.planExpiry).getTime() - now < 7 * _DAY);
+  // v2.15: sano plan (Grammar/Kanji/Vocabulary, euta test, exam) bhaeka pani "Active" ma ganne
+  const active = users.filter(([, u]) => _hasAnyActive(u));
+  const activeMock = users.filter(([, u]) => _isPaidActive(u)).length;
+  const expSoon = users.filter(([, u]) => _plansOf(u).some(x => x.active && x.left <= 7));
+  const expiredN = users.filter(([, u]) => !_hasAnyActive(u) && _plansOf(u).some(x => !x.active)).length;
   const pays = APP.payments;
   const pending = pays.filter(p => p.status === 'pending');
   const approved = pays.filter(p => p.status === 'approved');
@@ -5510,6 +5618,7 @@ function oSwitch(t, btn) {
   const revenue = approved.reduce((s, p) => s + (+p.amount || 0), 0);
   const mStart = new Date(); mStart.setDate(1); mStart.setHours(0, 0, 0, 0);
   const revMonth = approved.filter(p => payTs(p) >= mStart.getTime()).reduce((s, p) => s + (+p.amount || 0), 0);
+  const revToday = approved.filter(p => payTs(p) >= startToday.getTime()).reduce((s, p) => s + (+p.amount || 0), 0);
   const revHidden = APP._revenueHidden !== false;
   const pct = totalUsers ? Math.round(active.length / totalUsers * 100) : 0;
   const wkDelta = wk - wkPrev;
@@ -5523,8 +5632,10 @@ function oSwitch(t, btn) {
   users.forEach(([, u]) => { if (u.joined) { const k = _dayKey(u.joined); signMap[k] = (signMap[k] || 0) + 1; } });
   approved.forEach(p => { const k = _dayKey(payTs(p)); revMap[k] = (revMap[k] || 0) + (+p.amount || 0); });
   const chartMode = APP._odChart || 'signups';
-  const series = days.map(d => ({ ...d, v: chartMode === 'signups' ? (signMap[d.key] || 0) : (revMap[d.key] || 0) }));
+  const revMode = APP._odRev || 'day';   // v2.15: din / hapta / mahina / barsa
+  const series = chartMode === 'signups' ? days.map(d => ({ ...d, v: signMap[d.key] || 0 })) : _revSeries(approved, revMode);
   const seriesSum = series.reduce((s, x) => s + x.v, 0);
+  const revTot = _revTotals(approved);
   const chartBlock = chartMode === 'revenue' && revHidden
     ? `<div class="empty">💰 Revenue is hidden — tap 👁 on the Revenue card to show it.</div>`
     : _barChart('odChart', series, v => chartMode === 'signups' ? `${v} new student${v === 1 ? '' : 's'}` : _npr(v));
@@ -5535,6 +5646,7 @@ function oSwitch(t, btn) {
     ['Basic', users.filter(([, u]) => u.plan === 'basic' && !planIsExpired(u)).length],
     ['Standard', users.filter(([, u]) => u.plan === 'standard' && !planIsExpired(u)).length],
     ['Premium', users.filter(([, u]) => u.plan === 'premium' && !planIsExpired(u)).length],
+    ['Small plans only', users.filter(([, u]) => !_isPaidActive(u) && _hasAnyActive(u)).length],
     ['Expired', users.filter(([, u]) => planIsExpired(u)).length],
   ];
   const distMax = Math.max(1, ...dist.map(d => d[1]));
@@ -5577,10 +5689,10 @@ function oSwitch(t, btn) {
   <div class="od-kpis">
     ${kpi('👥 Total students', totalUsers.toLocaleString(), today ? `<b>+${today}</b> today` : 'No new sign-ups today', { click: "dashGoTo('users')" })}
     ${kpi('🆕 New (7 days)', wk, wkPrev || wk ? `<b class="${wkDelta < 0 ? 'w' : ''}">${wkDelta >= 0 ? '▲' : '▼'} ${Math.abs(wkDelta)}</b> vs previous week` : '—')}
-    ${kpi('✅ Active plans', active.length, `${pct}% of students paid`, { click: "dashGoTo('users','active')" })}
-    ${kpi('⌛ Expiring in 7 days', expSoon.length, expSoon.length ? 'Remind them to renew' : 'None', { click: "dashGoTo('users','active')" })}
+    ${kpi('✅ Active plans', active.length, `${activeMock} mock test · ${active.length - activeMock} small plan${active.length - activeMock === 1 ? '' : 's'}`, { click: "dashGoTo('users','active')" })}
+    ${kpi('⌛ Expiring / expired', expSoon.length, `${expSoon.length} in 7 days · ${expiredN} ended — tap to see`, { click: "dashGoTo('users','expiring')", alert: expSoon.length > 0 })}
     ${kpi('⏳ Pending payments', pending.length, pending.length ? '<b class="w">Waiting for your review</b>' : 'All reviewed', { click: "dashGoTo('payments','pending')", alert: pending.length > 0 })}
-    ${kpi('💰 Total revenue', revHidden ? 'NPR ••••' : _npr(revenue), revHidden ? 'Hidden' : `This month ${_npr(revMonth)}`,
+    ${kpi('💰 Total revenue', revHidden ? 'NPR ••••' : _npr(revenue), revHidden ? 'Hidden' : `Today ${_npr(revToday)} · Month ${_npr(revMonth)}`,
       { extra: `<button class="k-eye" onclick="event.stopPropagation();toggleRevenueHidden()" title="${revHidden ? 'Show' : 'Hide'}">${revHidden ? '🙈' : '👁'}</button>` })}
   </div>
 
@@ -5595,13 +5707,35 @@ function oSwitch(t, btn) {
     </ul></div>
   </div>` : ''}
 
+  <div class="od-grid two">
+    <div class="panel">
+      <div class="panel-h"><h3>🕐 Latest payments</h3><button class="lnk" onclick="dashGoTo('payments')">All →</button></div>
+      <div class="panel-b">${recentPays.length ? `<ul class="feed">${recentPays.map(p => `
+        <li><span class="av">${_initial(p.userName)}</span>
+          <div class="mn"><div class="t">${_esc(p.userName || '—')}</div><div class="s">${_esc(p.planName || p.plan || '—')} · ${_npr(p.amount)}</div></div>
+          <div class="r">${_statusChip(p.status)}<div style="margin-top:4px">${_fmtDate(p.ts)}</div></div></li>`).join('')}</ul>` : '<div class="empty">No payments yet.</div>'}</div>
+    </div>
+    <div class="panel">
+      <div class="panel-h"><h3>👋 Newest students</h3><button class="lnk" onclick="dashGoTo('users')">All →</button></div>
+      <div class="panel-b">${recentUsers.length ? `<ul class="feed">${recentUsers.map(([em, u]) => `
+        <li><span class="av">${u.picture ? `<img src="${_esc(u.picture)}" alt="" referrerpolicy="no-referrer">` : _initial(u.name || em)}</span>
+          <div class="mn"><div class="t">${_esc(u.name || em.split('@')[0])}</div><div class="s">${_esc(em)}</div></div>
+          <div class="r">${u.plan && u.plan !== 'free' && !planIsExpired(u) ? `<span class="chip pri">${_esc(u.plan)}</span>` : '<span class="chip mut">free</span>'}
+            <div style="margin-top:4px"><button class="btn-sm ghost" style="padding:4px 8px;font-size:11px" onclick="openUserPreview('${_esc(em)}')">👁 View</button></div></div></li>`).join('')}</ul>` : '<div class="empty">No students yet.</div>'}</div>
+    </div>
+  </div>
+
   <div class="od-grid wide">
     <div class="panel">
       <div class="panel-h">
-        <div><h3>${chartMode === 'signups' ? 'New students' : 'Revenue'} — last 14 days</h3>
-          <div class="sub">${chartMode === 'signups' ? `${seriesSum} in total` : (revHidden ? '—' : `${_npr(seriesSum)} in total`)}</div></div>
+        <div><h3>${chartMode === 'signups' ? 'New students — last 14 days' : 'Revenue — ' + ({ day: 'last 14 days', week: 'last 12 weeks', month: 'last 12 months', year: 'last 5 years' })[revMode]}</h3>
+          <div class="sub">${chartMode === 'signups' ? `${seriesSum} in total` : (revHidden ? '—' : `${_npr(seriesSum)} in total · approved payments + plans you activated`)}</div></div>
         <div class="seg"><button class="${chartMode === 'signups' ? 'on' : ''}" onclick="APP._odChart='signups';renderOwnerTab('dashboard',true)">Sign-ups</button><button class="${chartMode === 'revenue' ? 'on' : ''}" onclick="APP._odChart='revenue';renderOwnerTab('dashboard',true)">Revenue</button></div>
       </div>
+      ${chartMode === 'revenue' ? `<div class="od-rev">
+        <div class="seg">${[['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year']].map(([k, l]) => `<button class="${revMode === k ? 'on' : ''}" onclick="APP._odRev='${k}';renderOwnerTab('dashboard',true)">${l}</button>`).join('')}</div>
+        ${revHidden ? '' : `<div class="od-rev-tot"><span>Today <b>${_npr(revTot.day)}</b></span><span>This week <b>${_npr(revTot.week)}</b></span><span>This month <b>${_npr(revTot.month)}</b></span><span>This year <b>${_npr(revTot.year)}</b></span><span>All time <b>${_npr(revTot.all)}</b></span></div>`}
+      </div>` : ''}
       <div class="panel-b">${chartBlock}</div>
     </div>
     <div class="panel">
@@ -5631,29 +5765,13 @@ function oSwitch(t, btn) {
       </div>
     </div>
   </div>
-
-  <div class="od-grid two">
-    <div class="panel">
-      <div class="panel-h"><h3>🕐 Latest payments</h3><button class="lnk" onclick="dashGoTo('payments')">All →</button></div>
-      <div class="panel-b">${recentPays.length ? `<ul class="feed">${recentPays.map(p => `
-        <li><span class="av">${_initial(p.userName)}</span>
-          <div class="mn"><div class="t">${_esc(p.userName || '—')}</div><div class="s">${_esc(p.planName || p.plan || '—')} · ${_npr(p.amount)}</div></div>
-          <div class="r">${_statusChip(p.status)}<div style="margin-top:4px">${_fmtDate(p.ts)}</div></div></li>`).join('')}</ul>` : '<div class="empty">No payments yet.</div>'}</div>
-    </div>
-    <div class="panel">
-      <div class="panel-h"><h3>👋 Newest students</h3><button class="lnk" onclick="dashGoTo('users')">All →</button></div>
-      <div class="panel-b">${recentUsers.length ? `<ul class="feed">${recentUsers.map(([em, u]) => `
-        <li><span class="av">${u.picture ? `<img src="${_esc(u.picture)}" alt="" referrerpolicy="no-referrer">` : _initial(u.name || em)}</span>
-          <div class="mn"><div class="t">${_esc(u.name || em.split('@')[0])}</div><div class="s">${_esc(em)}</div></div>
-          <div class="r">${u.plan && u.plan !== 'free' && !planIsExpired(u) ? `<span class="chip pri">${_esc(u.plan)}</span>` : '<span class="chip mut">free</span>'}
-            <div style="margin-top:4px"><button class="btn-sm ghost" style="padding:4px 8px;font-size:11px" onclick="openUserPreview('${_esc(em)}')">👁 View</button></div></div></li>`).join('')}</ul>` : '<div class="empty">No students yet.</div>'}</div>
-    </div>
-  </div>`;
+`;
 }
 // Dashboard stat card क्लिक — सम्बन्धित tab मा (चाहिए’s filter सहित) लैजाने
 function dashGoTo(tab, filter) {
   oTabActive = tab;
   if (tab === 'users' && filter) APP._userStatFilter = filter;
+  if (tab === 'users') { APP._ouSel = null; APP._ouF = filter === 'active' ? 'paid' : filter === 'expiring' ? 'expiring' : (filter || 'all'); }
   renderOwnerTabGroups();   // sidebar ’s active-highlight पनि सही ठाउँमा सर्ने
   renderOwnerTab(tab);
   // Payments मा 'pending' filter भन्ने अलग tab छैन (Pending सधैं माथि नै देखिन्छ) — त्यसै
@@ -5667,7 +5785,7 @@ function dashGoTo(tab, filter) {
   renderOwnerTab('dashboard', true);
 }
 
-/* v2 */ function buildTests() {
+/* v2 */ function _buildTestsJFT() {
   const next = _slotMax() + 1;
   return `<h3 class="text-gray-800 font-black text-base mb-4 pb-3 border-b border-gray-100">📝 Mock Test Management</h3>
   <div class="ts-form" id="tsForm">
@@ -6088,7 +6206,7 @@ let _fbUsersPushTimer = null;
     let data = { ...rest, email };
     if (!APP.isOwner) {
       // v2.12: plan, device, verify — student ko browser le kahile pathaudaina (Rules le pani rokchha)
-      const { plan, itemPlans, categoryPlans, planExpiry, planActivatedAt, devices, device, emailVerified, fbResetAt, ...safeData } = data;
+      const { plan, itemPlans, categoryPlans, examPlans, planExpiry, planActivatedAt, devices, device, emailVerified, fbResetAt, blocked, blockedAt, ...safeData } = data;
       data = safeData;
       if (!_pwPushAllowed.has(email)) delete data.passwordHash;
     }
@@ -6372,7 +6490,7 @@ function buildPayments() {
         </div>
         <div class="rounded-lg p-2 text-center" style="background:#faf5ff;border:1px solid #e9d5ff">
           <div class="text-[10px] text-gray-400 uppercase">Method</div>
-          <div class="font-bold text-gray-700 text-xs mt-0.5">${pay.method === 'esewa' ? '🟢 eSewa' : '🟣 Khalti'}</div>
+          <div class="font-bold text-gray-700 text-xs mt-0.5">${pay.method === 'manual' ? '👤 By owner' : pay.method === 'esewa' ? '🟢 eSewa' : '🟣 Khalti'}</div>
         </div>
       </div>
 
@@ -6493,7 +6611,12 @@ function approvePayment(id) {
   }
   const u = APP.users[pay.userEmail];
 
-  if (pay.isContentItem && pay.categoryKey && pay.itemId != null) {
+  if (pay.isExam && pay.examKey) {
+    const xd = _examActivate(u, pay.examKey, pay.examTier || 'basic');
+    save('users');
+    fbPushNotification(pay.userEmail, 'payment', '✅ Payment Approved!', `Your ${pay.planName} is now active — you have access for ${xd} days.`);
+    _sendUserEmail(pay.userEmail, '✅ Payment Approved — JFT Mock Test', `Your <b>${pay.planName}</b> is active — ${xd} days of access. Visit the site now to start.`);
+  } else if (pay.isContentItem && pay.categoryKey && pay.itemId != null) {
     const item = pay.categoryKey === 'mocktest'
       ? APP.tests.find(x => x.id === pay.itemId)
       : (APP.content[pay.categoryKey] || []).find(x => x.id === pay.itemId);
@@ -8798,6 +8921,9 @@ function _canAccessContentFor(u, item, key) {
 function renderUserDash() {
   const root = document.getElementById('userDash');
   if (!root || !APP.user) return;
+  // v2.15: profile ma type gardai garda (naam/password) screen pheri nabanaune
+  const ae = document.activeElement;
+  if (ae && ae.closest && ae.closest('#udProfile') && /INPUT|TEXTAREA/.test(ae.tagName)) { _udRefresh(); return; }
   root.innerHTML = _buildUserDashHTML(APP.user, { preview: false });
 }
 
@@ -8832,6 +8958,8 @@ function _buildUserDashHTML(email, opts) {
 
   let tab = st._udTab || 'home';
   if (tab.startsWith('cat:') && !cats.some(c => 'cat:' + c.key === tab)) tab = 'home';
+  const exams = typeof _examsLive === 'function' ? _examsLive() : [];   // v2.15: naya exam (Kaigo …)
+  if (tab.startsWith('exam:') && !exams.some(x => 'exam:' + x.key === tab)) tab = 'home';
 
   // ── Sidebar ──
   const navItem = (id, icon, label, cnt) => `<button class="usb-item ${tab === id ? 'on' : ''}" onclick="${go(id)}"><span class="ic">${icon}</span><span class="lb">${label}</span>${cnt ? `<span class="cnt">${cnt}</span>` : ''}</button>`;
@@ -8842,12 +8970,13 @@ function _buildUserDashHTML(email, opts) {
       <nav class="usb-nav">
         ${navItem('home', '📊', 'Dashboard')}
         ${navItem('tests', '📝', 'Mock Tests')}
+        ${exams.map(x => navItem('exam:' + x.key, _esc(x.icon || '📝'), _esc(x.name), (x.tests || []).filter(t => !t.hidden).length || '')).join('')}
         ${cats.map(c => navItem('cat:' + c.key, _esc(c.icon || '📁'), _esc(c.name || c.key), itemsOf(c.key).length || '')).join('')}
         ${navItem('books', '📚', 'Books')}
         ${navItem('payments', '💳', 'Payments', pend.length)}
         ${navItem('notifs', '🔔', 'Notifications', unread)}
         <button class="usb-item" onclick="openChat()"${dis}><span class="ic">💬</span><span class="lb">Chat with us</span>${!pv && typeof _chatThread !== 'undefined' && _chatThread && _chatThread.unreadUser ? `<span class="cnt">${_chatThread.unreadUser}</span>` : ''}</button>
-        <button class="usb-item" onclick="renderProfile()"${dis}><span class="ic">👤</span><span class="lb">Profile</span></button>
+        <button class="usb-item" onclick="_udGoProfile()"${dis}><span class="ic">👤</span><span class="lb">Profile</span></button>
         <div class="usb-sep"></div>
         <button class="usb-item" onclick="showUserDash(false)"${dis}><span class="ic">🏠</span><span class="lb">Home page</span></button>
         <button class="usb-item danger" onclick="doLogout()"${dis}><span class="ic">⏻</span><span class="lb">Log out</span></button>
@@ -8882,7 +9011,7 @@ function _buildUserDashHTML(email, opts) {
     const tile = (id, icon, name, n, sub) => `<button class="study-tile" onclick="${go(id)}"><span class="st-ic">${icon}</span><span class="st-n">${_esc(name)}</span><span class="st-c">${n}</span><span class="st-s">${sub}</span></button>`;
     const nextTest = tests.find(t => can(t) && !done.includes(t.id));
     body = `
-      ${head(pv ? _esc(u.name || email) : `Hi, ${_esc(first)} 👋`, `<span>${_esc(pv ? email : (u.name || first))}</span>${pv ? `<span class="chip mut">Joined ${_fmtDate(u.joined)}</span>` : `<span id="udLive">${_livePillHTML(_udLiveLastSync)}</span>`}`,
+      ${head(pv ? _esc(u.name || email) : `Hi, ${_esc(u.name || first)} 👋`, `<span>${_esc(pv ? email : (u.name || first))}</span>${pv ? `<span class="chip mut">Joined ${_fmtDate(u.joined)}</span>` : `<span id="udLive">${_livePillHTML(_udLiveLastSync)}</span>`}`,
         nextTest ? `<button class="btn-sm pri" onclick="openTest(${nextTest.id})"${dis}>▶ Continue: Mock Test #${nextTest.id}</button>` : '')}
       ${banners.join('')}
       <div class="ud-top">
@@ -8901,9 +9030,9 @@ function _buildUserDashHTML(email, opts) {
       <div class="sec-label" style="margin-top:6px">Study</div>
       <div class="study-grid">
         ${tile('tests', '📝', 'Mock Tests', tests.length, `${avail.length} open · ${done.length} done`)}
-        ${cats.map(c => { const it = itemsOf(c.key); const op = it.filter(i => canC(i, c.key)).length; return tile('cat:' + c.key, _esc(c.icon || '📁'), c.name || c.key, it.length, it.length ? `${op} open` : 'Coming soon'); }).join('')}
+        ${exams.map(x => { const xt = (x.tests || []).filter(t => !t.hidden); const op = xt.filter(t => _examCan(u, x, t)).length; return tile('exam:' + x.key, _esc(x.icon || '📝'), x.name, xt.length, xt.length ? `${op} open` : 'Coming soon'); }).join('')}
       </div>
-      <div class="books-mini-row"><span>📚 Recommended books:</span>${JFT_BOOKS.map(b => `<a href="${b.url}" target="_blank" rel="noopener">${_esc(b.title.split(':')[0])} ↗</a>`).join('')}</div>`;
+      ${pv ? '' : `<section class="ud-profile" id="udProfile"><div class="sec-label" style="margin-top:18px">👤 My profile</div>${_profileHTML()}</section>`}`;
   } else if (tab === 'tests') {
     const tf = st._udFilter || 'all';
     let list = tests;
@@ -8957,6 +9086,8 @@ function _buildUserDashHTML(email, opts) {
     body = `${head(`${_esc(c.icon || '📁')} ${_esc(c.name || key)}`, `${items.length} item${items.length === 1 ? '' : 's'} · ${items.filter(i => canC(i, key)).length} open for ${pv ? 'this student' : 'you'}`)}
       ${catBanner}
       ${cards ? `<div class="lib-grid">${cards}</div>` : `<div class="panel"><div class="empty" style="padding:48px 0">${_esc(c.icon || '📁')} No ${_esc(c.name || key)} material has been added yet.<br><span style="font-size:12px">It will appear here as soon as it is added.</span></div></div>`}`;
+  } else if (tab.startsWith('exam:')) {
+    body = _examStudentHTML(tab.slice(5), u, { pv, dis, head });
   } else if (tab === 'books') {
     body = `${head('📚 Recommended books', 'Study with these books, then check your level with mock tests.')}
       <div class="book-grid compact">${_bookCardsHTML(true)}</div>`;
@@ -9842,32 +9973,56 @@ function _ouEnts() {
   let ents = Object.entries(APP.users || {}).filter(([, u]) => u)
     .sort((a, b) => new Date(b[1].joined || 0) - new Date(a[1].joined || 0));
   if (q) ents = ents.filter(([em, u]) => em.toLowerCase().includes(q) || String(u.name || '').toLowerCase().includes(q));
-  if (APP._ouF === 'paid') ents = ents.filter(([, u]) => _isPaidActive(u));
-  if (APP._ouF === 'free') ents = ents.filter(([, u]) => !_isPaidActive(u));
+  if (APP._ouF === 'paid') ents = ents.filter(([, u]) => _hasAnyActive(u));
+  if (APP._ouF === 'free') ents = ents.filter(([, u]) => !_hasAnyActive(u));
   if (APP._ouF === 'blocked') ents = ents.filter(([, u]) => u.blocked);
   return ents;
 }
 
-function _ouRows() {
-  const ents = _ouEnts();
-  if (!ents.length) return '<div class="ou-empty">No students match.</div>';
-  return ents.map(([em, u]) => `
+function _ouRow(em, u, extra) {
+  return `
     <button type="button" class="ou-row" onclick="ouOpen('${_esc(em)}')">
       ${_avatar(u, em, 44)}
-      <span class="ou-who"><span class="ou-name">${_esc(u.name || em.split('@')[0])} ${_planBadge(u)}</span><span class="ou-mail">${_esc(em)}</span></span>
+      <span class="ou-who"><span class="ou-name">${_esc(u.name || em.split('@')[0])} ${_planBadge(u)} ${_daysChip(u)}</span><span class="ou-mail">${_esc(em)}</span>${extra || ''}</span>
       <span class="ou-go">›</span>
-    </button>`).join('');
+    </button>`;
+}
+function _ouRows() {
+  if (APP._ouF === 'expiring') return _ouExpiringRows();
+  const ents = _ouEnts();
+  if (!ents.length) return '<div class="ou-empty">No students match.</div>';
+  return ents.map(([em, u]) => _ouRow(em, u)).join('');
+}
+// v2.15: Expiring — 7 din bhitra sakine + sakisakeko (chhuttai 2 list)
+function _ouExpiringRows() {
+  const q = String(APP._ouQ || '').trim().toLowerCase();
+  const ents = Object.entries(APP.users || {}).filter(([em, u]) => u && (!q || em.toLowerCase().includes(q) || String(u.name || '').toLowerCase().includes(q)));
+  const soon = [], ended = [];
+  ents.forEach(([em, u]) => {
+    const ps = _plansOf(u);
+    const s1 = ps.filter(x => x.active && x.left <= 7).sort((a, b) => a.left - b.left);
+    if (s1.length) soon.push([em, u, s1]);
+    const e1 = ps.filter(x => !x.active).sort((a, b) => new Date(b.expiry) - new Date(a.expiry));
+    if (e1.length) ended.push([em, u, e1]);
+  });
+  soon.sort((a, b) => a[2][0].left - b[2][0].left);
+  ended.sort((a, b) => new Date(b[2][0].expiry) - new Date(a[2][0].expiry));
+  const tag = x => `<span class="ou-ptag ${x.active ? 'soon' : 'end'}">${_esc(x.name)} · ${x.active ? (x.left === 0 ? 'ends today' : x.left + ' day' + (x.left === 1 ? '' : 's') + ' left') : 'ended ' + _fmtD(x.expiry)}</span>`;
+  const list = arr => arr.map(([em, u, ps]) => _ouRow(em, u, `<span class="ou-ptags">${ps.slice(0, 4).map(tag).join('')}</span>`)).join('');
+  return `<div class="ou-sec-h">⌛ Ending within 7 days <b>${soon.length}</b></div>${soon.length ? list(soon) : '<div class="ou-empty">Nobody\'s plan ends in the next 7 days.</div>'}
+    <div class="ou-sec-h end">⛔ Already ended <b>${ended.length}</b></div>${ended.length ? list(ended) : '<div class="ou-empty">No ended plans.</div>'}`;
 }
 
 function _ouList() {
   const all = Object.values(APP.users || {}).filter(Boolean);
-  const paid = all.filter(_isPaidActive).length, blocked = all.filter(u => u.blocked).length;
+  const paid = all.filter(_hasAnyActive).length, blocked = all.filter(u => u.blocked).length;
+  const expN = all.filter(u => _plansOf(u).some(x => !x.active || x.left <= 7)).length;
   const chip = (f, label, n) => `<button type="button" class="ou-chip ${APP._ouF === f ? 'on' : ''}" onclick="ouFilter('${f}')">${label} <b>${n}</b></button>`;
   return `<div class="ou">
     <div class="ou-top"><h3>👥 Students</h3><span class="ou-count">${all.length} total</span></div>
     <div class="ou-tools">
       <div class="ou-search"><span>🔎</span><input type="search" placeholder="Search by name or email…" value="${_esc(APP._ouQ || '')}" oninput="ouSearch(this.value)"></div>
-      <div class="ou-chips">${chip('all', 'All', all.length)}${chip('paid', 'Paid', paid)}${chip('free', 'Free', all.length - paid)}${chip('blocked', 'Blocked', blocked)}</div>
+      <div class="ou-chips">${chip('all', 'All', all.length)}${chip('paid', 'Paid', paid)}${chip('free', 'Free', all.length - paid)}${chip('expiring', '⌛ Expiring', expN)}${chip('blocked', 'Blocked', blocked)}</div>
     </div>
     <div class="ou-list" id="ouList">${_ouRows()}</div>
   </div>`;
@@ -9896,6 +10051,7 @@ function _ouDetail(em) {
       <span class="ou-lk">${_esc(c.icon || '📁')} ${_esc(c.name || c.key)}</span>
       <span class="ou-st ${act ? 'ok' : ''}">${act ? `Open until ${_fmtD(cp.expiry)}` : 'Locked'}</span>
       <span class="ou-days"><input type="number" min="1" id="ouCd-${c.key}" value="${+c.planDays || 30}"> days</span>
+      <span class="ou-days" title="Money received (goes to Revenue). 0 = free">NPR <input type="number" min="0" id="ouCa-${c.key}" value="${+c.planPrice || 0}"></span>
       <button type="button" class="ou-btn pri" onclick="ouGrantCat('${_esc(em)}','${c.key}')">${act ? 'Extend' : 'Unlock'}</button>
       ${act ? `<button type="button" class="ou-btn ghost" onclick="ouRevokeCat('${_esc(em)}','${c.key}')">Lock</button>` : ''}
     </div>`;
@@ -9926,10 +10082,11 @@ function _ouDetail(em) {
         <h4>📦 Mock test plan</h4>
         <div class="ou-cur">Now: <b>${plan === 'free' ? 'Free' : plan.charAt(0).toUpperCase() + plan.slice(1)}</b>${plan !== 'free' ? ` · ${planIsExpired(u) ? 'expired' : 'until'} ${_fmtD(u.planExpiry)}` : ''}</div>
         <div class="ou-form">
-          <select id="ouPlan" onchange="document.getElementById('ouPlanDays').value=({${Object.keys(P).map(k => `${k}:${planDays(k)}`).join(',')}})[this.value]||30">
+          <select id="ouPlan" onchange="document.getElementById('ouPlanDays').value=({${Object.keys(P).map(k => `${k}:${planDays(k)}`).join(',')}})[this.value]||30;document.getElementById('ouPlanAmt').value=({${Object.keys(P).map(k => `${k}:${+P[k].price || 0}`).join(',')}})[this.value]||0">
             ${['basic', 'standard', 'premium'].map(p => `<option value="${p}" ${selPlan === p ? 'selected' : ''}>${p.charAt(0).toUpperCase() + p.slice(1)}${P[p] ? ` (${P[p].tests === 'all' ? 'all tests' : '#1–' + P[p].tests})` : ''}</option>`).join('')}
           </select>
           <span class="ou-days"><input type="number" min="1" id="ouPlanDays" value="${planDays(selPlan)}"> days</span>
+          <span class="ou-days" title="Money received (goes to Revenue). 0 = free">NPR <input type="number" min="0" id="ouPlanAmt" value="${+(P[selPlan] && P[selPlan].price) || 0}"></span>
           <button type="button" class="ou-btn pri" onclick="ouGrantPlan('${_esc(em)}')">Save plan</button>
         </div>
         <div class="ou-sub-acts">
@@ -9946,12 +10103,15 @@ function _ouDetail(em) {
       <section class="ou-card">
         <h4>📝 Open one mock test</h4>
         <div class="ou-form">
-          <select id="ouTest">${APP.tests.map(t => `<option value="${t.id}">#${t.id} · ${_esc(t.title)}</option>`).join('')}</select>
+          <select id="ouTest" onchange="const t=APP.tests.find(x=>x.id==this.value);document.getElementById('ouTestAmt').value=(t&&+t.price)||0">${APP.tests.map(t => `<option value="${t.id}">#${t.id} · ${_esc(t.title)}</option>`).join('')}</select>
           <span class="ou-days"><input type="number" min="1" id="ouTestDays" value="30"> days</span>
+          <span class="ou-days" title="Money received (goes to Revenue). 0 = free">NPR <input type="number" min="0" id="ouTestAmt" value="${(APP.tests[0] && +APP.tests[0].price) || 0}"></span>
           <button type="button" class="ou-btn pri" onclick="ouGrantTest('${_esc(em)}')">Unlock</button>
         </div>
         ${itemTests.length ? `<div class="ou-tags">${itemTests.map(([k, v]) => { const id = +k.split('_')[1]; const live = new Date(v.expiry) > now; return `<span class="ou-tag ${live ? '' : 'old'}">#${id} · ${live ? 'until ' + _fmtD(v.expiry) : 'expired'} <button type="button" title="Remove" onclick="ouRevokeTest('${_esc(em)}',${id})">×</button></span>`; }).join('')}</div>` : '<div class="ou-muted">No single tests unlocked.</div>'}
       </section>
+
+      ${typeof _ouExamCard === 'function' ? _ouExamCard(em, u) : ''}
 
       <section class="ou-card">
         <h4>📈 Progress</h4>
@@ -9989,6 +10149,7 @@ function ouGrantPlan(em) {
   const p = document.getElementById('ouPlan').value;
   const days = Math.max(1, parseInt(document.getElementById('ouPlanDays').value, 10) || 30);
   u.plan = p; u.planActivatedAt = new Date().toISOString(); u.planExpiry = _addDaysISO(days);
+  _ouManualPay(em, { plan: p, planName: (getPlans()[p] || {}).name || p, amount: _ouAmt('ouPlanAmt') });
   fbPushNotification(em, 'plan', '🎉 Plan activated', `Your ${p.charAt(0).toUpperCase() + p.slice(1)} plan is active for ${days} days.`);
   _ouAfter(em, `✅ ${p} plan for ${days} days`);
 }
@@ -10006,6 +10167,7 @@ function ouGrantCat(em, key) {
   const from = cur && cur.active && new Date(cur.expiry) > new Date() ? new Date(cur.expiry).getTime() : Date.now();
   u.categoryPlans = { ...(u.categoryPlans || {}), [key]: { active: true, activatedAt: new Date().toISOString(), expiry: new Date(from + days * 86400000).toISOString() } };
   const c = _ouCats().find(x => x.key === key);
+  _ouManualPay(em, { plan: 'cat_' + key, planName: `${(c && c.icon) || '📚'} ${(c && c.name) || key} Access`, amount: _ouAmt('ouCa-' + key), isCategory: true, categoryKey: key });
   fbPushNotification(em, 'plan', '📚 Unlocked', `${(c && c.name) || key} is open for you for ${days} days.`);
   _ouAfter(em, `✅ ${(c && c.name) || key} unlocked`);
 }
@@ -10022,6 +10184,7 @@ function ouGrantTest(em) {
   const days = Math.max(1, parseInt(document.getElementById('ouTestDays').value, 10) || 30);
   if (!id) return;
   u.itemPlans = { ...(u.itemPlans || {}), ['mocktest_' + id]: { active: true, activatedAt: new Date().toISOString(), expiry: _addDaysISO(days) } };
+  _ouManualPay(em, { plan: 'item_mocktest_' + id, planName: `📝 Mock Test #${id}`, amount: _ouAmt('ouTestAmt'), isContentItem: true, categoryKey: 'mocktest', itemId: id });
   fbPushNotification(em, 'plan', '📝 Mock test unlocked', `Mock Test #${id} is open for you for ${days} days.`);
   _ouAfter(em, `✅ Mock Test #${id} unlocked`);
 }
@@ -10500,6 +10663,556 @@ function _secAuthChanged(user) {
   }
   if (tries > 0) setTimeout(() => _secInit(tries - 1), 300);
 })(100);
+</script>
+<style id="v215css">
+/* ═══ v2.15 ═══ */
+.od-rev{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:0 18px 4px}
+.od-rev .seg button{min-width:58px}
+.od-rev-tot{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--t2)}
+.od-rev-tot b{color:var(--t1)}
+.ou-left{display:inline-block;margin-left:4px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;background:#e8f5ee;color:#0b5e3f;vertical-align:middle;white-space:nowrap}
+.ou-left.small{background:#eef2ff;color:#3730a3}
+.ou-left.soon{background:#fff4e0;color:#b45309}
+.ou-left.end{background:#f1f2f6;color:#6b7280}
+.ou-sec-h{margin:14px 4px 8px;font-weight:900;font-size:14px;color:#b45309;display:flex;gap:8px;align-items:center}
+.ou-sec-h.end{color:#6b7280;margin-top:22px}
+.ou-sec-h b{background:currentColor;color:#fff;border-radius:999px;padding:1px 9px;font-size:12px}
+.ou-sec-h b{background:none;color:inherit;border:1.5px solid currentColor}
+.ou-ptags{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.ou-ptag{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#fff4e0;color:#b45309}
+.ou-ptag.end{background:#f1f2f6;color:#6b7280}
+.ud-profile{margin-top:8px;scroll-margin-top:16px}
+.ud-profile .pf{background:var(--surface,#fff);border:1px solid var(--line,#e5e7eb);border-radius:18px;padding:18px;max-width:none}
+/* notification popup */
+.npop{position:fixed;top:16px;left:50%;transform:translate(-50%,-140%);z-index:100000;display:flex;align-items:flex-start;gap:12px;width:min(440px,calc(100vw - 32px));background:#0f172a;color:#fff;border-radius:16px;padding:14px 14px 14px 16px;box-shadow:0 18px 40px rgba(15,23,42,.35);cursor:pointer;transition:transform .3s ease,opacity .3s ease;opacity:0}
+.npop.on{transform:translate(-50%,0);opacity:1}
+.npop-ic{font-size:22px;line-height:1}
+.npop-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.npop-tx b{font-size:14.5px}
+.npop-tx span{font-size:13px;color:#cbd5e1;line-height:1.45;overflow-wrap:anywhere}
+.npop-x{background:none;border:0;color:#94a3b8;font-size:22px;line-height:1;cursor:pointer;padding:0 2px}
+/* login gate */
+#gateScreen{position:fixed;inset:0;z-index:9000;display:flex;align-items:center;justify-content:center;padding:16px;background:linear-gradient(160deg,#f3f8f5 0%,#e3efe8 100%)}
+body.gate{overflow:hidden}
+body.gate .modal-bg{z-index:9500!important}
+.gate-card{width:min(380px,100%);background:#fff;border:1px solid #dfe9e3;border-radius:22px;padding:30px 24px;text-align:center;box-shadow:0 20px 50px rgba(11,94,63,.12)}
+.gate-logo{font-weight:900;font-size:30px;color:#0b5e3f;letter-spacing:-.5px}
+.gate-logo span{display:block;font-size:14px;letter-spacing:3px;text-transform:uppercase;color:#5b6474;margin-top:2px}
+.gate-card p{color:#5b6474;font-size:14px;margin:14px 0 20px;line-height:1.5}
+.gate-btn{display:block;width:100%;padding:13px;border-radius:14px;font-weight:900;font-size:15px;cursor:pointer;margin-top:10px;border:1.5px solid #cfe3d8;background:#fff;color:#0b5e3f}
+.gate-btn.pri{background:#0b5e3f;border-color:#0b5e3f;color:#fff;box-shadow:0 6px 16px rgba(11,94,63,.3)}
+.gate-foot{margin-top:18px;font-size:12px}
+.gate-foot a{color:#5b6474;text-decoration:underline}
+/* exams — owner */
+.ex-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px}
+.ex-tabs button{border:1.5px solid var(--line,#e5e7eb);background:#fff;border-radius:999px;padding:8px 14px;font-weight:800;font-size:13px;cursor:pointer;color:var(--t2,#374151)}
+.ex-tabs button.on{background:#0b5e3f;border-color:#0b5e3f;color:#fff}
+.ex-tabs button.add{border-style:dashed;color:#0b5e3f}
+.ex-tabs small{font-weight:600;opacity:.75}
+.ex-admin{display:flex;flex-direction:column;gap:14px}
+.ex-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:center}
+.ex-head h3{font-weight:900;font-size:18px;margin:0}
+.ex-head h3 small{font-size:12px;color:var(--t3,#6b7280);font-weight:700;margin-left:6px}
+.ex-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ex-card{background:#fff;border:1px solid var(--line,#e5e7eb);border-radius:16px;padding:16px}
+.ex-card h4{margin:0 0 12px;font-weight:900;font-size:14.5px}
+.ex-card h4 small{font-weight:600;color:var(--t3,#6b7280)}
+.ex-plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.ex-plan{border:1px solid var(--line,#e5e7eb);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.ex-plan input{width:80px;border:1px solid #d1d5db;border-radius:8px;padding:5px 7px;font:inherit}
+.ex-foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-top:12px}
+.ex-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.ex-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#fff;border:1px solid var(--line,#e5e7eb);border-radius:12px;padding:10px 12px}
+.ex-row.hid{opacity:.6}
+.ex-row.soon{background:#f8faf9;border-style:dashed;color:var(--t3,#6b7280)}
+.ex-n{font-weight:900;min-width:38px;color:#0b5e3f}
+.ex-t{flex:1;min-width:160px;display:flex;flex-direction:column}
+.ex-t small{color:var(--t3,#6b7280);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:420px}
+.ex-free{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:700;color:var(--t2,#374151)}
+/* exams — student */
+.ex-buy{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:0 0 14px}
+.ex-buy-c{background:#fff;border:1.5px solid var(--line,#e5e7eb);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.ex-buy-c.premium{border-color:#0b5e3f}
+.ex-buy-n{font-weight:900;font-size:14px}
+.ex-buy-p{font-weight:900;font-size:20px;color:#0b5e3f}
+.ex-buy-m{font-size:12px;color:var(--t3,#6b7280);margin-bottom:6px}
+
+/* v2.16 */
+#gateScreen{background:var(--bg,#f5f8f6)}
+body.gate .auth-close{display:none!important}
+body.gate #authModal{position:fixed!important;inset:0!important}
+#authModal .af-input-wrap{display:block;width:100%;max-width:100%;box-sizing:border-box}
+#authModal .af-input{box-sizing:border-box;max-width:100%}
+.af-create{text-align:center;margin:14px 0 2px;font-size:14.5px}
+.af-create a{color:#0b5e3f;font-weight:900;text-decoration:underline;cursor:pointer}
+.af-forgot{text-align:center;margin:12px 0 4px;font-size:13.5px}
+.af-forgot a{color:#0b5e3f;font-weight:800;text-decoration:underline;cursor:pointer}
+.ex-pub{display:inline-block;margin-left:8px;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:800;vertical-align:middle}
+.ex-pub.off{background:#fff4e0;color:#b45309}
+.ex-pub.on{background:#e8f5ee;color:#0b5e3f}
+</style>
+<script>
+/* ═══════════════════════════════════════════════════════════════════
+   v2.15 — naya kura haru (purano data badaldaina)
+   1) sano plan pani "Active" ma · 2) Expiring list · 8) din baki · 9) revenue
+   5) profile Dashboard mai · 6) Save QR · 7) notification popup
+   10) login bina bhitra janna namilne · 11) naya exam (Kaigo …)
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* ── Plan helpers ── */
+function _daysLeftOf(exp) { return Math.max(0, Math.ceil((new Date(exp) - Date.now()) / 86400000)); }
+// Euta student ka sabai plan (mock test plan, Grammar/Kanji…, euta test, exam) — active / sakieko
+function _plansOf(u) {
+  const out = [];
+  if (!u) return out;
+  const now = Date.now();
+  const push = (name, exp, act) => { if (!exp) return; const t = new Date(exp).getTime(); if (!t) return; const a = act !== false && t > now; out.push({ name, expiry: exp, active: a, left: a ? _daysLeftOf(exp) : 0 }); };
+  if (u.plan && u.plan !== 'free' && u.planExpiry) push(u.plan.charAt(0).toUpperCase() + u.plan.slice(1) + ' plan', u.planExpiry, true);
+  const cats = (APP.categories && APP.categories.length ? APP.categories : (typeof DEFAULT_CATEGORIES !== 'undefined' ? DEFAULT_CATEGORIES : []));
+  Object.entries(u.categoryPlans || {}).forEach(([k, v]) => { if (v) { const c = cats.find(x => x.key === k); push(((c && c.name) || k), v.expiry, v.active); } });
+  Object.entries(u.itemPlans || {}).forEach(([k, v]) => {
+    if (!v) return;
+    const m = /^mocktest_(\d+)$/.exec(k);
+    push(m ? 'Mock Test #' + m[1] : 'Item ' + k.replace(/_/g, ' '), v.expiry, v.active);
+  });
+  Object.entries(u.examPlans || {}).forEach(([k, v]) => { if (v) { const x = (APP.exams || []).find(e => e.key === k); push(((x && x.name) || k) + ' ' + (v.plan || ''), v.expiry, v.active); } });
+  return out;
+}
+function _hasAnyActive(u) { return !!u && (_isPaidActive(u) || _plansOf(u).some(x => x.active)); }
+function _daysChip(u) {
+  if (!u) return '';
+  if (_isPaidActive(u) && u.planExpiry) { const d = _daysLeftOf(u.planExpiry); return `<span class="ou-left ${d <= 7 ? 'soon' : ''}">${d} day${d === 1 ? '' : 's'} left</span>`; }
+  const sm = _plansOf(u).filter(x => x.active).sort((a, b) => a.left - b.left);
+  if (sm.length) return `<span class="ou-left small ${sm[0].left <= 7 ? 'soon' : ''}" title="${_esc(sm.map(x => x.name + ' · ' + x.left + 'd').join(', '))}">${_esc(sm[0].name)} · ${sm[0].left}d${sm.length > 1 ? ' +' + (sm.length - 1) : ''}</span>`;
+  if (u.plan && u.plan !== 'free' && planIsExpired(u)) return '<span class="ou-left end">ended</span>';
+  return '';
+}
+
+/* ── Revenue (din / hapta / mahina / barsa) ── */
+function _payAt(p) { return new Date(p.approvedAt || p.ts || 0); }
+function _revSeries(approved, mode) {
+  const out = [], now = new Date();
+  const sum = (a, b) => approved.filter(p => { const t = _payAt(p).getTime(); return t >= a && t < b; }).reduce((s, p) => s + (+p.amount || 0), 0);
+  if (mode === 'week') {
+    const w0 = new Date(now); w0.setHours(0, 0, 0, 0); w0.setDate(w0.getDate() - w0.getDay());   // Aaitabar bata
+    for (let i = 11; i >= 0; i--) {
+      const a = new Date(w0); a.setDate(a.getDate() - i * 7); const b = new Date(a); b.setDate(b.getDate() + 7);
+      out.push({ key: 'w' + i, label: a.getDate() + '/' + (a.getMonth() + 1), full: 'Week of ' + a.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), v: sum(a.getTime(), b.getTime()) });
+    }
+  } else if (mode === 'month') {
+    for (let i = 11; i >= 0; i--) {
+      const a = new Date(now.getFullYear(), now.getMonth() - i, 1), b = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
+      out.push({ key: 'm' + i, label: a.toLocaleDateString('en-GB', { month: 'short' }), full: a.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }), v: sum(a.getTime(), b.getTime()) });
+    }
+  } else if (mode === 'year') {
+    for (let i = 4; i >= 0; i--) {
+      const y = now.getFullYear() - i;
+      out.push({ key: 'y' + y, label: String(y), full: String(y), v: sum(new Date(y, 0, 1).getTime(), new Date(y + 1, 0, 1).getTime()) });
+    }
+  } else {
+    const d0 = new Date(now); d0.setHours(0, 0, 0, 0);
+    for (let i = 13; i >= 0; i--) {
+      const a = new Date(d0); a.setDate(a.getDate() - i); const b = new Date(a); b.setDate(b.getDate() + 1);
+      out.push({ key: 'd' + i, label: String(a.getDate()), full: a.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }), v: sum(a.getTime(), b.getTime()) });
+    }
+  }
+  return out;
+}
+function _revTotals(approved) {
+  const now = new Date();
+  const d0 = new Date(now); d0.setHours(0, 0, 0, 0);
+  const w0 = new Date(d0); w0.setDate(w0.getDate() - w0.getDay());
+  const m0 = new Date(now.getFullYear(), now.getMonth(), 1), y0 = new Date(now.getFullYear(), 0, 1);
+  const from = a => approved.filter(p => _payAt(p).getTime() >= a.getTime()).reduce((s, p) => s + (+p.amount || 0), 0);
+  return { day: from(d0), week: from(w0), month: from(m0), year: from(y0), all: approved.reduce((s, p) => s + (+p.amount || 0), 0) };
+}
+
+/* ── Owner le aafai plan dinda paisa revenue ma jodne ── */
+function _ouAmt(id) { const el = document.getElementById(id); return Math.max(0, Math.round(+(el && el.value) || 0)); }
+function _ouManualPay(em, info) {
+  if (!info || !(info.amount > 0)) return;   // 0 = free ma diyo — revenue ma jodnu pardaina
+  const u = APP.users[em] || {};
+  const now = new Date().toISOString();
+  const rec = {
+    id: 'MAN-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+    userId: em, userEmail: em, userName: u.name || em, plan: info.plan, planName: info.planName,
+    amount: info.amount, origAmount: info.amount, method: 'manual', txnId: '', screenshotB64: null,
+    status: 'approved', ts: now, approvedAt: now, note: 'Activated by owner', promo: '', discountNPR: 0,
+    isCategory: !!info.isCategory, categoryKey: info.categoryKey || null, isContentItem: !!info.isContentItem, itemId: info.itemId ?? null,
+    isExam: !!info.isExam, examKey: info.examKey || null, examTier: info.examTier || null, manual: true,
+  };
+  APP.payments.push(rec);
+  save('payments');
+  if (typeof fbPushSinglePayment === 'function') fbPushSinglePayment(rec.id);
+}
+
+/* ── Profile: Dashboard mai ── */
+function _udGoProfile() {
+  if (!APP.user || APP.isOwner) return;
+  try { closeModal('profileModal'); } catch (_) {}
+  APP._udTab = 'home';
+  showUserDash(true);
+  renderUserDash();
+  setTimeout(() => { const el = document.getElementById('udProfile'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 120);
+}
+
+/* ── Save QR ── */
+function _saveQR(kind) {
+  const src = _get(kind === 'khalti' ? 'jft_kq' : 'jft_eq', null);
+  if (!src) return;
+  const ext = /^data:image\/png/.test(src) ? 'png' : /^data:image\/webp/.test(src) ? 'webp' : 'jpg';
+  try {
+    const a = document.createElement('a');
+    a.href = src; a.download = `jftmocktests-${kind}-qr.${ext}`;
+    document.body.appendChild(a); a.click(); a.remove();
+    showToast('📥 QR saved — open your bank / eSewa app and pay by choosing it from the gallery', 'success');
+  } catch (_) { window.open(src, '_blank'); }
+  if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) setTimeout(() => showToast('iPhone: if it opened as a picture, press and hold it → "Save to Photos"', 'info'), 4200);
+}
+
+/* ── 7) Naya notification aauda screen ma popup (kamti ma 3 second) ── */
+const _NPOP = { seen: null, q: [], busy: false };
+function _notifSeen() {
+  if (!_NPOP.seen) { try { _NPOP.seen = new Set(JSON.parse(localStorage.getItem('jft_npop') || '[]')); } catch (_) { _NPOP.seen = new Set(); } }
+  return _NPOP.seen;
+}
+function _notifPopFrom(snap, scope) {
+  try {
+    const seen = _notifSeen();
+    snap.docChanges().forEach(ch => {
+      if (ch.type !== 'added') return;
+      const d = ch.doc.data() || {};
+      if (scope === 'owner' && d.target !== 'owner') return;
+      if (d.read) return;
+      const age = Date.now() - new Date(d.ts || 0).getTime();
+      if (!(age >= -60000 && age < 3 * 60000)) return;   // naya (3 minute bhitra) matra
+      if (seen.has(ch.doc.id)) return;
+      seen.add(ch.doc.id);
+      _NPOP.q.push({ id: ch.doc.id, scope, title: d.title || 'Notification', message: d.message || '' });
+    });
+    try { localStorage.setItem('jft_npop', JSON.stringify([...seen].slice(-200))); } catch (_) {}
+    _notifPopNext();
+  } catch (e) { console.warn('notif pop', e); }
+}
+function _notifPopNext() {
+  if (_NPOP.busy || !_NPOP.q.length) return;
+  const n = _NPOP.q.shift();
+  _NPOP.busy = true;
+  const el = document.createElement('div');
+  el.className = 'npop';
+  el.setAttribute('role', 'alert');
+  el.innerHTML = `<span class="npop-ic">🔔</span><div class="npop-tx"><b>${_esc(n.title)}</b><span>${_esc(n.message)}</span></div><button type="button" class="npop-x" aria-label="Close">×</button>`;
+  document.body.appendChild(el);
+  const shown = Date.now();
+  let gone = false;
+  const close = () => {
+    if (gone) return;
+    const wait = Math.max(0, 3000 - (Date.now() - shown));   // kamti ma 3 second dekhaune
+    setTimeout(() => { if (gone) return; gone = true; el.classList.remove('on'); setTimeout(() => { el.remove(); _NPOP.busy = false; _notifPopNext(); }, 300); }, wait);
+  };
+  el.querySelector('.npop-x').onclick = e => { e.stopPropagation(); close(); };
+  el.onclick = () => {
+    if (n.scope === 'owner') { try { toggleNotifPanel('owner'); } catch (_) {} }
+    else { APP._udTab = 'notifs'; try { showUserDash(true); } catch (_) {} }
+    close();
+  };
+  requestAnimationFrame(() => el.classList.add('on'));
+  setTimeout(close, 6000);
+}
+
+/* ── 10) Login nagari site bhitra janna namilne ── */
+// v2.16: login nagareko bela suru ko page nai Login page (logo + naam sahit), band garna mildaina
+function _gateSync() {
+  const need = !APP.user && !APP.isOwner && !document.body.classList.contains('owner-site');
+  let g = document.getElementById('gateScreen');
+  if (need && !g) { g = document.createElement('div'); g.id = 'gateScreen'; document.body.appendChild(g); }
+  const was = document.body.classList.contains('gate');
+  document.body.classList.toggle('gate', need);
+  if (g) g.style.display = need ? '' : 'none';
+  if (need) {
+    // Logout bhaepachhi Home page ma pharkera Login dekhaune
+    if (document.body.classList.contains('ud-on') || location.hash === '#dashboard') { try { showUserDash(false); } catch (_) {} }
+    const am = document.getElementById('authModal');
+    if (am && am.classList.contains('hidden')) { try { openAuth('login'); } catch (_) {} }
+  } else if (was) {
+    const am = document.getElementById('authModal');
+    if (am && !am.classList.contains('hidden')) { try { am.classList.add('hidden'); am.classList.remove('flex'); } catch (_) {} }
+  }
+}
+setInterval(_gateSync, 700);
+document.addEventListener('DOMContentLoaded', _gateSync);
+try { _gateSync(); } catch (_) {}
+
+/* ═══ 11) Naya exam (Kaigo …) — owner le thapne, aafnai test ra plan ═══ */
+APP.exams = Array.isArray(APP.exams) ? APP.exams : _get('jft_exams', []);
+const _EXAM_TIERS = [['basic', 'Basic', 15], ['standard', 'Standard', 30], ['premium', 'Premium', 0]];
+function _examsApply(list) {
+  APP.exams = Array.isArray(list) ? list : [];
+  _set('jft_exams', APP.exams);
+  try { if (document.body.classList.contains('ud-on')) _udRefresh(); } catch (_) {}
+  try { if (APP.isOwner && typeof oTabActive !== 'undefined' && oTabActive === 'tests') renderOwnerTab('tests', true); } catch (_) {}
+}
+function _examsLive() { return (APP.exams || []).filter(x => x && x.key && x.on !== false); }
+function _examGet(key) { return (APP.exams || []).find(x => x.key === key); }
+function _examTierUpto(x, tier) { const t = (x.plans || {})[tier] || {}; const d = (_EXAM_TIERS.find(z => z[0] === tier) || [])[2]; return tier === 'premium' ? 0 : (+t.upto || d || 0); }
+function _examPlanOf(u, key) {
+  const ep = u && u.examPlans && u.examPlans[key];
+  return ep && ep.active !== false && new Date(ep.expiry) > new Date() ? ep : null;
+}
+function _examCan(u, x, t) {
+  if (!t || t.hidden) return false;
+  if (t.free) return true;
+  if (APP.isOwner) return true;
+  const ep = _examPlanOf(u, x.key);
+  if (!ep) return false;
+  if (ep.plan === 'premium') return true;
+  const up = _examTierUpto(x, ep.plan);
+  return up ? +t.id <= up : false;
+}
+function _examActivate(u, key, tier) {
+  const x = _examGet(key) || {};
+  const days = +(((x.plans || {})[tier] || {}).days) || 30;
+  const cur = _examPlanOf(u, key);
+  const from = cur && cur.plan === tier ? new Date(cur.expiry).getTime() : Date.now();
+  u.examPlans = { ...(u.examPlans || {}), [key]: { plan: tier, active: true, activatedAt: new Date().toISOString(), expiry: new Date(from + days * 86400000).toISOString() } };
+  return days;
+}
+// Owner: save to cloud (visitor ko page ma turuntai pugchha)
+function _examsSave(msg) {
+  _set('jft_exams', APP.exams);
+  if (_fbReady && _fbDB) {
+    _fbDB.collection('jft').doc('exams').set({ list: APP.exams, at: new Date().toISOString() })
+      .then(() => { if (msg) showToast(msg, 'success'); })
+      .catch(e => showToast('Could not save (' + (e.code || e.message || 'error') + ')', 'error'));
+  } else if (msg) showToast(msg, 'success');
+  renderOwnerTab('tests', true);
+}
+function _examSlug(name) {
+  let k = String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20) || 'exam';
+  if (k === 'jft' || k === 'mocktest') k += 'x';
+  let n = k, i = 2;
+  while ((APP.exams || []).some(x => x.key === n)) n = k + i++;
+  return n;
+}
+
+/* Owner: Tests tab — JFT ra naya exam haru */
+function buildTests() {
+  const sel = APP._examSel && _examGet(APP._examSel) ? APP._examSel : 'jft';
+  const tabs = `<div class="ex-tabs">
+    <button type="button" class="${sel === 'jft' ? 'on' : ''}" onclick="APP._examSel='jft';renderOwnerTab('tests',true)">📝 JFT-Basic</button>
+    ${(APP.exams || []).map(x => `<button type="button" class="${sel === x.key ? 'on' : ''}" onclick="APP._examSel='${x.key}';renderOwnerTab('tests',true)">${_esc(x.icon || '📝')} ${_esc(x.name)}${x.on === false ? ' <small>(not published)</small>' : ''}</button>`).join('')}
+    <button type="button" class="add" onclick="examAdd()">➕ New exam</button>
+  </div>`;
+  return tabs + (sel === 'jft' ? _buildTestsJFT() : _examAdminHTML(sel));
+}
+function examAdd() {
+  const name = (prompt('Name of the new exam (for example: Kaigo, JLPT N4, Food Service)') || '').trim().slice(0, 40);
+  if (!name) return;
+  const icon = (prompt('Icon for "' + name + '" (one emoji)', '📝') || '📝').trim().slice(0, 4) || '📝';
+  const P = getPlans();
+  const x = { key: _examSlug(name), name, icon, on: false, created: new Date().toISOString(), tests: [],   // v2.16: Publish nagare samma student lai dekhindaina
+    plans: { basic: { price: +P.basic.price || 0, days: +P.basic.days || 30, upto: 15 }, standard: { price: +P.standard.price || 0, days: +P.standard.days || 45, upto: 30 }, premium: { price: +P.premium.price || 0, days: +P.premium.days || 60 } } };
+  APP.exams = [...(APP.exams || []), x];
+  APP._examSel = x.key;
+  _examsSave(`✅ ${name} added (not published yet) — add its tests and plans, then press 🚀 Publish`);
+}
+function _examAdminHTML(key) {
+  const x = _examGet(key);
+  if (!x) return '';
+  const tests = [...(x.tests || [])].sort((a, b) => a.id - b.id);
+  const next = tests.length ? Math.max(...tests.map(t => +t.id)) + 1 : 1;
+  const max = Math.max(next - 1, 0);
+  const byId = {}; tests.forEach(t => { byId[t.id] = t; });
+  let rows = '';
+  for (let i = 1; i <= max; i++) {
+    const t = byId[i];
+    rows += t ? `<li class="ex-row ${t.hidden ? 'hid' : ''}"><span class="ex-n">#${t.id}</span>
+        <span class="ex-t"><b>${_esc(t.title)}</b><small>${_esc(t.url || '')}</small></span>
+        <label class="ex-free"><input type="checkbox" ${t.free ? 'checked' : ''} onchange="examTestSet('${key}',${t.id},'free',this.checked)"> Free</label>
+        <label class="ex-free"><input type="checkbox" ${t.hidden ? '' : 'checked'} onchange="examTestSet('${key}',${t.id},'hidden',!this.checked)"> Show</label>
+        <button type="button" class="ou-btn ghost" onclick="examTestOpen('${key}',${t.id})">Open ↗</button>
+        <button type="button" class="ou-btn ghost" onclick="examTestEdit('${key}',${t.id})">✏️</button>
+        <button type="button" class="ou-btn danger" onclick="examTestDel('${key}',${t.id})">🗑</button></li>`
+      : `<li class="ex-row soon"><span class="ex-n">#${i}</span><span class="ex-t"><b>Coming soon</b></span><button type="button" class="ou-btn ghost" onclick="document.getElementById('exNum').value=${i};document.getElementById('exUrl').focus()">➕ Add a test here</button></li>`;
+  }
+  const pl = x.plans || {};
+  return `<div class="ex-admin">
+    <div class="ex-head">
+      <h3>${_esc(x.icon || '📝')} ${_esc(x.name)} <small>${tests.length} test${tests.length === 1 ? '' : 's'}</small>
+        <span class="ex-pub ${x.on === false ? 'off' : 'on'}">${x.on === false ? '● Not published — students cannot see it' : '● Published — students can see it'}</span></h3>
+      <div class="ex-acts">
+        ${x.on === false
+          ? `<button type="button" class="ou-btn pri" onclick="examSet('${key}','on',true)">🚀 Publish</button>`
+          : `<button type="button" class="ou-btn" onclick="if(confirm('Hide ${_esc(x.name)} from students?'))examSet('${key}','on',false)">🙈 Unpublish</button>`}
+        <button type="button" class="ou-btn" onclick="examRename('${key}')">✏️ Rename</button>
+        <button type="button" class="ou-btn danger" onclick="examDel('${key}')">🗑 Delete exam</button>
+      </div>
+    </div>
+    <section class="ex-card">
+      <h4>💰 ${_esc(x.name)} plans <small>(separate from JFT plans)</small></h4>
+      <div class="ex-plans">${_EXAM_TIERS.map(([k, label, up]) => { const p = pl[k] || {}; return `<div class="ex-plan">
+        <b>${label}</b><span class="ou-muted">${k === 'premium' ? 'All tests' : `Tests #1–<input type="number" min="1" id="exU-${k}" value="${+p.upto || up}" style="width:56px">`}</span>
+        <label>NPR <input type="number" min="0" id="exP-${k}" value="${+p.price || 0}"></label>
+        <label><input type="number" min="1" id="exD-${k}" value="${+p.days || 30}"> days</label></div>`; }).join('')}</div>
+      <div class="ex-foot"><span class="ou-muted">Price 0 = this plan is not sold.</span><button type="button" class="ou-btn pri" onclick="examSavePlans('${key}')">Save plans</button></div>
+    </section>
+    <section class="ex-card">
+      <h4>➕ Add a ${_esc(x.name)} mock test</h4>
+      <div class="ts-grid">
+        <div class="ts-f ts-url"><label for="exUrl">Mock test link</label><input id="exUrl" type="url" placeholder="https://… (GitHub, Google Drive, your site …)" autocomplete="off"></div>
+        <div class="ts-f ts-name"><label for="exName">Mock test name</label><input id="exName" placeholder="${_esc(x.name)} — Mock Test #${next}" autocomplete="off"></div>
+        <div class="ts-f ts-num"><label for="exNum">List number</label><input id="exNum" type="number" min="1" max="999" value="${next}"></div>
+      </div>
+      <div class="ex-foot"><span class="ou-muted">Set Free / Show in the list below.</span><button type="button" class="ts-btn" onclick="examTestAdd('${key}')">Add mock test</button></div>
+    </section>
+    <ol class="ex-list">${rows || '<li class="ou-empty">No tests yet. Add the first one above.</li>'}</ol>
+  </div>`;
+}
+function examSet(key, f, v) { const x = _examGet(key); if (!x) return; x[f] = v; _examsSave(f === 'on' ? (v ? '🚀 Published — students can see it now' : '🙈 Unpublished — hidden from students') : '✅ Saved'); }
+function examRename(key) {
+  const x = _examGet(key); if (!x) return;
+  const n = (prompt('New name', x.name) || '').trim().slice(0, 40); if (!n) return;
+  const ic = (prompt('Icon (one emoji)', x.icon || '📝') || x.icon || '📝').trim().slice(0, 4);
+  x.name = n; x.icon = ic || x.icon; _examsSave('✅ Renamed');
+}
+function examDel(key) {
+  const x = _examGet(key); if (!x) return;
+  if (!confirm(`Delete the exam "${x.name}" and all its ${(x.tests || []).length} test links from the list?\n\nStudents' paid ${x.name} plans are kept in their accounts.`)) return;
+  APP.exams = (APP.exams || []).filter(e => e.key !== key);
+  APP._examSel = 'jft';
+  _examsSave('🗑 Exam deleted');
+}
+function examSavePlans(key) {
+  const x = _examGet(key); if (!x) return;
+  const v = id => Math.max(0, Math.round(+(document.getElementById(id) || {}).value || 0));
+  x.plans = {};
+  _EXAM_TIERS.forEach(([k, , up]) => { x.plans[k] = { price: v('exP-' + k), days: Math.max(1, v('exD-' + k) || 30) }; if (k !== 'premium') x.plans[k].upto = Math.max(1, v('exU-' + k) || up); });
+  _examsSave('✅ Plans saved');
+}
+function examTestAdd(key) {
+  const x = _examGet(key); if (!x) return;
+  const url = (document.getElementById('exUrl').value || '').trim();
+  const title = (document.getElementById('exName').value || '').trim().slice(0, 120);
+  const n = parseInt(document.getElementById('exNum').value, 10);
+  if (!/^https?:\/\/\S+$/i.test(url)) { showToast('Please paste a full link that starts with https://', 'error'); return; }
+  if (!(n >= 1 && n <= 999)) { showToast('List number must be 1–999', 'error'); return; }
+  x.tests = x.tests || [];
+  const old = x.tests.find(t => +t.id === n);
+  if (old && !confirm(`#${n} already has "${old.title}". Replace it with the new link?`)) return;
+  const t = { id: n, title: title || `${x.name} — Mock Test #${n}`, url, free: old ? !!old.free : false, hidden: false, added: new Date().toISOString() };
+  x.tests = [...x.tests.filter(z => +z.id !== n), t];
+  _examsSave(`✅ ${x.name} Mock Test #${n} added`);
+}
+function examTestSet(key, id, f, v) { const x = _examGet(key); const t = x && (x.tests || []).find(z => +z.id === +id); if (!t) return; t[f] = v; _examsSave('✅ Saved'); }
+function examTestEdit(key, id) {
+  const x = _examGet(key); const t = x && (x.tests || []).find(z => +z.id === +id); if (!t) return;
+  const title = prompt('Test name', t.title); if (title === null) return;
+  const url = prompt('Test link', t.url); if (url === null) return;
+  if (!/^https?:\/\/\S+$/i.test(url.trim())) { showToast('Please paste a full link that starts with https://', 'error'); return; }
+  t.title = title.trim().slice(0, 120) || t.title; t.url = url.trim();
+  _examsSave('✅ Saved');
+}
+function examTestDel(key, id) {
+  const x = _examGet(key); if (!x || !confirm(`Remove ${x.name} Mock Test #${id}? The number will show "Coming soon".`)) return;
+  x.tests = (x.tests || []).filter(z => +z.id !== +id);
+  _examsSave('🗑 Removed');
+}
+
+/* Student: exam page */
+function _examStudentHTML(key, u, o) {
+  const x = _examGet(key);
+  if (!x) return '';
+  const pv = o.pv, dis = o.dis;
+  const tests = (x.tests || []).filter(t => !t.hidden).sort((a, b) => a.id - b.id);
+  const ep = _examPlanOf(u, key);
+  const open = tests.filter(t => _examCan(u, x, t)).length;
+  const pl = x.plans || {};
+  const tierName = k => (_EXAM_TIERS.find(z => z[0] === k) || [k, k])[1];
+  const banner = ep
+    ? `<div class="ud-banner ok"><span class="ic">✅</span><div class="sp">Your <b>${_esc(x.name)} ${tierName(ep.plan)}</b> plan is active — <b>${_daysLeftOf(ep.expiry)} day${_daysLeftOf(ep.expiry) === 1 ? '' : 's'} left</b> (until ${_fmtDate(ep.expiry)}).</div></div>`
+    : '';
+  const sell = _EXAM_TIERS.filter(([k]) => +(pl[k] || {}).price > 0 && !(ep && ep.plan === 'premium'));
+  const plans = sell.length ? `<div class="ex-buy">${sell.map(([k, label, up]) => { const p = pl[k]; const upto = k === 'premium' ? 'All tests' : `Tests #1–${+p.upto || up}`; return `<div class="ex-buy-c ${k}">
+      <div class="ex-buy-n">${label}</div><div class="ex-buy-p">NPR ${+p.price}</div><div class="ex-buy-m">${upto} · ${+p.days || 30} days</div>
+      <button class="btn-sm pri" onclick="buyExamPlan('${key}','${k}')"${dis}>${ep && ep.plan === k ? 'Extend' : 'Buy'}</button></div>`; }).join('')}</div>` : '';
+  const rows = tests.map(t => {
+    const ok = _examCan(u, x, t);
+    const chip = t.free ? '<span class="chip pri">Free</span>' : ok ? '<span class="chip pri">Unlocked</span>' : '<span class="chip mut">🔒 Locked</span>';
+    return `<div class="trow ${ok ? '' : 'lock'}"><div class="num">#${t.id}</div>
+      <div class="mn"><div class="t">${_esc(t.title)}</div><div class="s">${chip}</div></div>
+      ${ok ? `<button class="btn-sm pri" onclick="openExamTest('${key}',${t.id})"${dis}>▶ Start</button>` : `<button class="btn-sm ghost" onclick="document.querySelector('.ex-buy')?.scrollIntoView({behavior:'smooth'})"${dis}>🔓 Unlock</button>`}</div>`;
+  }).join('');
+  return `${o.head(`${_esc(x.icon || '📝')} ${_esc(x.name)}`, `${tests.length} mock test${tests.length === 1 ? '' : 's'} · ${open} open for ${pv ? 'this student' : 'you'}`)}
+    ${banner}${plans}
+    ${rows ? `<div class="test-list">${rows}</div>` : `<div class="panel"><div class="empty" style="padding:40px 0">${_esc(x.icon || '📝')} ${_esc(x.name)} mock tests are coming soon.</div></div>`}`;
+}
+function buyExamPlan(key, tier) {
+  if (!APP.user) { openAuth('login'); return; }
+  const x = _examGet(key); const p = x && (x.plans || {})[tier];
+  if (!x || !p || !(+p.price > 0)) { openModal('lockModal'); return; }
+  if (APP.settings.paymentMode && APP.settings.paymentMode !== 'qr') { alert('⚠️ Please pay by QR for this plan, or contact us.'); return; }
+  const label = (_EXAM_TIERS.find(z => z[0] === tier) || [tier, tier])[1];
+  APP.payPlan = { key: 'exam_' + key + '_' + tier, name: `${x.icon || '📝'} ${x.name} ${label}`, orig: +p.price, fin: +p.price, promo: '', isExam: true, examKey: key, examTier: tier };
+  document.getElementById('payLabel').textContent = `${x.icon || '📝'} ${x.name} ${label} — NPR ${+p.price}`;
+  const mt = document.getElementById('payMethodTabs'); if (mt) mt.style.display = '';
+  switchPayTab('esewa', document.getElementById('ptab1'));
+  openModal('payModal');
+}
+async function openExamTest(key, id) {
+  const x = _examGet(key); const t = x && (x.tests || []).find(z => +z.id === +id);
+  if (!t) return;
+  const u = APP.user && APP.users[APP.user];
+  if (!_examCan(u, x, t)) { if (!APP.user) { openAuth('login'); return; } document.querySelector('.ex-buy')?.scrollIntoView({ behavior: 'smooth' }); return; }
+  if (!_wUrl()) { showToast('Mock tests cannot be opened right now. Please contact us.', 'error'); return; }
+  const win = window.open('', '_blank');
+  try { if (win) win.document.write('<title>Opening…</title><p style="font:16px system-ui,sans-serif;padding:32px;color:#555">Opening your mock test…</p>'); } catch (_) {}
+  try {
+    const d = await _w('/test/open', { exam: key, testId: +id, idToken: await _idToken(), session: _get('jft_session', ''), name: (u && u.name) || '' });
+    if (win && !win.closed) win.location.href = d.url; else location.href = d.url;
+  } catch (e) {
+    try { if (win) win.close(); } catch (_) {}
+    if (e.code === 'other-device') { showToast(e.message, 'error'); if (typeof _devVerifyHere === 'function') _devVerifyHere(); }
+    else if (e.code === 'login' || e.code === 'auth') { showToast('Please log in again to open this test.', 'info'); openAuth('login'); }
+    else showToast(e.message || 'Could not open the test. Please try again.', 'error');
+  }
+}
+function examTestOpen(key, id) { openExamTest(key, id); }
+
+/* Owner → Users → student: exam plan dine */
+function _ouExamCard(em, u) {
+  const ex = APP.exams || [];
+  if (!ex.length) return '';
+  const rows = ex.map(x => {
+    const ep = _examPlanOf(u, x.key);
+    const pl = x.plans || {};
+    return `<div class="ou-line">
+      <span class="ou-lk">${_esc(x.icon || '📝')} ${_esc(x.name)}</span>
+      <span class="ou-st ${ep ? 'ok' : ''}">${ep ? `${_esc(ep.plan)} · until ${_fmtD(ep.expiry)}` : 'No plan'}</span>
+      <select id="ouXt-${x.key}" onchange="const p=(${JSON.stringify(pl).replace(/"/g, '&quot;')})[this.value]||{};document.getElementById('ouXd-${x.key}').value=p.days||30;document.getElementById('ouXa-${x.key}').value=p.price||0">${_EXAM_TIERS.map(([k, l]) => `<option value="${k}" ${ep && ep.plan === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <span class="ou-days"><input type="number" min="1" id="ouXd-${x.key}" value="${+((pl[(ep && ep.plan) || 'basic'] || {}).days) || 30}"> days</span>
+      <span class="ou-days" title="Money received (goes to Revenue). 0 = free">NPR <input type="number" min="0" id="ouXa-${x.key}" value="${+((pl[(ep && ep.plan) || 'basic'] || {}).price) || 0}"></span>
+      <button type="button" class="ou-btn pri" onclick="ouGrantExam('${_esc(em)}','${x.key}')">${ep ? 'Change' : 'Give plan'}</button>
+      ${ep ? `<button type="button" class="ou-btn ghost" onclick="ouRevokeExam('${_esc(em)}','${x.key}')">Remove</button>` : ''}
+    </div>`;
+  }).join('');
+  return `<section class="ou-card"><h4>🎓 Other exams</h4>${rows}</section>`;
+}
+function ouGrantExam(em, key) {
+  const u = APP.users[em]; const x = _examGet(key); if (!u || !x) return;
+  const tier = document.getElementById('ouXt-' + key).value;
+  const days = Math.max(1, parseInt(document.getElementById('ouXd-' + key).value, 10) || 30);
+  u.examPlans = { ...(u.examPlans || {}), [key]: { plan: tier, active: true, activatedAt: new Date().toISOString(), expiry: _addDaysISO(days) } };
+  const label = (_EXAM_TIERS.find(z => z[0] === tier) || [tier, tier])[1];
+  _ouManualPay(em, { plan: 'exam_' + key + '_' + tier, planName: `${x.icon || '📝'} ${x.name} ${label}`, amount: _ouAmt('ouXa-' + key), isExam: true, examKey: key, examTier: tier });
+  fbPushNotification(em, 'plan', '🎉 Plan activated', `Your ${x.name} ${label} plan is active for ${days} days.`);
+  _ouAfter(em, `✅ ${x.name} ${label} for ${days} days`);
+}
+function ouRevokeExam(em, key) {
+  const u = APP.users[em]; if (!u || !confirm('Remove this exam plan from the student?')) return;
+  const ep = { ...(u.examPlans || {}) }; delete ep[key]; u.examPlans = ep;
+  _ouAfter(em, 'Removed');
+}
+
 </script>
 </body>
 </html>
