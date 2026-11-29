@@ -9,7 +9,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>JFT MOCK TEST | JFT-Basic Mock Tests Nepal</title>
-<meta name="jft-build" content="v2.16.1 — login: Continue with Gmail, Create an ID">
+<meta name="jft-build" content="v2.17 — login: Gmail first, athawa, errors after Log in">
 <script src="https://cdn.tailwindcss.com"></script>
 <!-- ═══ Firebase SDK (Realtime Cloud Sync) — defer  page slow हुँदैन ═══ -->
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -4897,18 +4897,20 @@ let _resetPendingEmail = null;
   }
 
   if (mode === 'login') {
-    _afHead('Welcome back', 'Log in with your email and password.');
+    _afHead('Welcome back', 'Gmail wa email bata login garnuhos');
+    window._liTried = false;   // v2.17: error student le "Log in" thichepachhi matra
     body.innerHTML = `
       <div id="liErr" class="af-alert"></div>
-      <form onsubmit="event.preventDefault();doLogin()" novalidate>
+      ${social('Continue with Gmail').replace(/<div class="af-divider">[^<]*<\/div>\s*$/, '<div class="af-divider">athawa (or)</div>')}
+      <form onsubmit="event.preventDefault();window._liTried=true;doLogin()" novalidate>
         <div class="af-field">
           <label class="af-label" for="liE">Email</label>
-          <input id="liE" type="email" inputmode="email" autocomplete="username" placeholder="name@gmail.com" class="af-input">
+          <input id="liE" type="email" inputmode="email" autocomplete="username" placeholder="name@gmail.com" class="af-input" oninput="_afMark('liE',false)">
         </div>
         <div class="af-field">
           <label class="af-label" for="liP">Password</label>
           <div class="af-input-wrap">
-            <input id="liP" type="password" autocomplete="current-password" placeholder="Your password" class="af-input" style="padding-right:64px">
+            <input id="liP" type="password" autocomplete="current-password" placeholder="Your password" class="af-input" style="padding-right:64px" oninput="_afMark('liP',false)">
             <button type="button" class="af-eye" onclick="_afEye('liP',this)">Show</button>
           </div>
         </div>
@@ -4916,10 +4918,8 @@ let _resetPendingEmail = null;
         <button type="submit" id="liBtn" class="af-btn af-btn-pri" style="margin-top:6px">Log in</button>
       </form>
       <p class="af-forgot"><a onclick="showForgotPasswordView()">Forgot password?</a></p>
-      <div style="height:6px"></div>
-      ${social('Continue with Gmail').replace(/<div class="af-divider">[^<]*<\/div>\s*$/, '')}
-      <p class="af-create"><a id="liRegBtn" onclick="switchAuthTab('register')">Create an ID</a></p>`;   // v2.16.1   // v2.16: email login pahila, ani Register / Google, tala Forgot password
-    setTimeout(() => { const e = document.getElementById('liE'); if (e && window.innerWidth > 640) e.focus(); }, 60);
+      <p class="af-create"><a id="liRegBtn" onclick="switchAuthTab('register')">Create an ID</a></p>`;   // v2.17: Gmail mathi, athawa, ani email/password
+    setTimeout(() => { _afAlert('liErr'); _afMark('liE', false); _afMark('liP', false); }, 0);
   } else {
     _afHead('Create your free account', `Already have an account? <a onclick="switchAuthTab('login')" ${_LINK}>Log in</a>`);
     body.innerHTML = `
@@ -4987,6 +4987,7 @@ async function sha256Hex(str) {
   const pw = document.getElementById('liP')?.value || '';
   const btn = document.getElementById('liBtn');
   _afAlert('liErr'); _afMark('liE', false); _afMark('liP', false);
+  if ((!em || !pw) && !window._liTried) return;   // v2.17: aafai chalda error nadekhaune
   if (!em) { _afMark('liE', true); _afAlert('liErr', 'bad', 'Please enter your email.'); return; }
   if (!pw) { _afMark('liP', true); _afAlert('liErr', 'bad', 'Please enter your password.'); return; }
 
@@ -4998,7 +4999,7 @@ async function sha256Hex(str) {
     const { ok, u } = await _verifyCredentials(em, pw);
     if (!ok) {
       if (!u) _afAlert('liErr', 'bad', `No account found for this email. Check the spelling or <a onclick="switchAuthTab('register')" style="text-decoration:underline;cursor:pointer;font-weight:700">create a free account</a>.`);
-      else if (u.provider === 'google' && !u.passwordHash && typeof u.password !== 'string') _afAlert('liErr', 'info', 'This account was created with Google. Please use <b>Continue with Google</b> above.');
+      else if (u.provider === 'google' && !u.passwordHash && typeof u.password !== 'string') _afAlert('liErr', 'info', _GMAIL_ID_MSG);
       else { _afMark('liP', true); _afAlert('liErr', 'bad', 'Incorrect password. Try again or use <a onclick="showForgotPasswordView()" style="text-decoration:underline;cursor:pointer;font-weight:700">Forgot password?</a>'); }
       return;
     }
@@ -10326,6 +10327,7 @@ async function _fbSignIn(em, pw) {
   await a.signInWithEmailAndPassword(em, pw);
 }
 
+const _GMAIL_ID_MSG = `This ID was made with Gmail. Please press <b>Continue with Gmail</b> above.<br><span style="opacity:.85">Yo ID Gmail bata baneko ho, <b>'Continue with Gmail'</b> thichnuhos.</span>`;
 const _BAD_CRED = /user-not-found|invalid-credential|invalid-login-credentials|wrong-password|invalid-password/;
 
 async function _ensureVerified(em, pw) {
@@ -10416,6 +10418,7 @@ async function doLogin() {
   const pw = document.getElementById('liP')?.value || '';
   const btn = document.getElementById('liBtn');
   _afAlert('liErr'); _afMark('liE', false); _afMark('liP', false);
+  if ((!em || !pw) && !window._liTried) return;   // v2.17: aafai chalda error nadekhaune
   if (!em) { _afMark('liE', true); _afAlert('liErr', 'bad', 'Please enter your email.'); return; }
   if (!pw) { _afMark('liP', true); _afAlert('liErr', 'bad', 'Please enter your password.'); return; }
   if (!_EMAIL_RE.test(em)) { _afMark('liE', true); _afAlert('liErr', 'bad', 'Please enter a valid email (e.g. name@gmail.com).'); return; }
@@ -10435,7 +10438,7 @@ async function doLogin() {
       catch (e2) {
         if (e2.code === 'no-account') { _afMark('liE', true); _afAlert('liErr', 'bad', `No account found for this email. Check the spelling or <a onclick="switchAuthTab('register')" style="text-decoration:underline;cursor:pointer;font-weight:700">create a free account</a>.`); return; }
         if (e2.code === 'wrong-password') { _afMark('liP', true); _afAlert('liErr', 'bad', 'Incorrect password. Try again or use <a onclick="showForgotPasswordView()" style="text-decoration:underline;cursor:pointer;font-weight:700">Forgot password?</a>'); return; }
-        if (e2.code === 'google-account') { _afAlert('liErr', 'info', 'This account was created with Google. Please use <b>Continue with Google</b> above.'); return; }
+        if (e2.code === 'google-account') { _afAlert('liErr', 'info', _GMAIL_ID_MSG); return; }
         if (e2.code === 'no-password') { _afAlert('liErr', 'info', 'This account has no password yet. Use <a onclick="showForgotPasswordView()" style="text-decoration:underline;cursor:pointer;font-weight:700">Forgot password?</a> to set one.'); return; }
         if (e2.code === 'blocked') { _afAlert('liErr', 'bad', '⛔ Your account has been blocked. Please contact us if you think this is a mistake.'); return; }
         if (e2.code === 'weak-password') { _afAlert('liErr', 'info', 'Your password is too short for the new secure login. Please use <a onclick="showForgotPasswordView()" style="text-decoration:underline;cursor:pointer;font-weight:700">Forgot password?</a> to set a new one (6+ characters).'); return; }
@@ -10443,7 +10446,7 @@ async function doLogin() {
           if (pw.length < 6) { _afAlert('liErr', 'info', 'Please use <a onclick="showForgotPasswordView()" style="text-decoration:underline;cursor:pointer;font-weight:700">Forgot password?</a> to set a new password (6+ characters).'); return; }
           _regPendingPw = pw; showRegisterVerifyView(em, (APP.users[em] && APP.users[em].name) || ''); return;
         }
-        if (e2.code === 'no-worker') { _afMark('liP', true); _afAlert('liErr', 'bad', 'Incorrect email or password.'); return; }
+        if (e2.code === 'no-worker') { if (APP.users[em] && APP.users[em].provider === 'google' && !APP.users[em].passwordHash) { _afAlert('liErr', 'info', _GMAIL_ID_MSG); return; } _afMark('liP', true); _afAlert('liErr', 'bad', 'Incorrect email or password.'); return; }
         _afAlert('liErr', 'bad', _esc(e2.message)); return;
       }
       await _fbSignIn(em, pw);
