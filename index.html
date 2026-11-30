@@ -9,7 +9,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>JFT MOCK TEST | JFT-Basic Mock Tests Nepal</title>
-<meta name="jft-build" content="v2.19.2 — small study tiles incl. Grammar/Kanji/Vocabulary">
+<meta name="jft-build" content="v2.19.3 — payment email to owner fixed">
 <script src="https://cdn.tailwindcss.com"></script>
 <!-- ═══ Firebase SDK (Realtime Cloud Sync) — defer  page slow हुँदैन ═══ -->
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -4558,12 +4558,8 @@ function submitPayment() {
 
   fbPushNotification('owner', 'payment', '💳 New payment', `${record.userName} — NPR ${fin} (${record.planName}) — please verify.`);
   // 🔔 सबैभन्दा जरूरी event भए’s in-app ’s साथै email मा पनि (Worker configured भए मात्र)
-  if (APP.settings.payWorkerUrl) {
-    fetch(APP.settings.payWorkerUrl.replace(/\/$/, '') + '/notify/owner-email', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ subject: '💳 New payment — JFT Mock Test', message: `${record.userName} (${record.userEmail}) — NPR ${fin} — ${record.planName}. Please verify it in the Owner Panel.` }),
-    }).catch(() => {});
-  }
+  // v2.19.3: login token sahit pathaune — token bina Worker le email rokthyo (401)
+  try { _sendOwnerEmail('💳 New payment — JFT Mock Test', `${_esc(record.userName)} (${_esc(record.userEmail)}) — NPR ${fin} — ${_esc(record.planName)}. Please verify it in the Owner Panel.`); } catch (_) {}
 
   // Show Step 3
   renderPayStep3(record.id);
