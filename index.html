@@ -9,7 +9,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>JFT MOCK TEST | JFT-Basic Mock Tests Nepal</title>
-<meta name="jft-build" content="v2.18 — payment screenshots kept in cloud only, not localStorage">
+<meta name="jft-build" content="v2.19 — homepage + profile tab + dark mode + Gmail photo">
 <script src="https://cdn.tailwindcss.com"></script>
 <!-- ═══ Firebase SDK (Realtime Cloud Sync) — defer  page slow हुँदैन ═══ -->
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -1236,7 +1236,7 @@ body.ud-on #chatFab .lb { display:none; }
       <button onclick="openModal('authModal');switchAuthTab('register')" data-i18n="nav_register" class="text-xs sm:text-sm font-black px-3 sm:px-4 py-2 rounded-full transition-all" style="background:linear-gradient(135deg,#f5b544,#f8c96b);color:#3d2c05;box-shadow:0 2px 8px rgba(245,166,35,.35)">Register</button>
     </div>
     <div id="navUser" class="hidden items-center gap-1 sm:gap-2">
-      <button onclick="showUserDash(true)" class="nav-dash shrink-0" title="My dashboard">📊 <span class="hidden sm:inline">Dashboard</span></button>
+      <button onclick="showUserDash(true)" class="nav-dash shrink-0" title="My dashboard" style="display:none">📊 <span class="hidden sm:inline">Dashboard</span></button>
       <button onclick="toggleNotifPanel('user')" class="relative text-white/70 hover:text-white p-2 rounded-lg hover:bg-white/10 transition-colors shrink-0" title="Notifications">
         🔔<span id="notifBadgeUser" class="hidden absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-black flex items-center justify-center">0</span>
       </button>
@@ -1458,7 +1458,7 @@ body.ud-on #chatFab .lb { display:none; }
           </div>
           <div class="flex-1 py-2.5 px-3 text-center">
             <div class="text-yellow-400 text-xs font-bold">🎟️ +1 FREE with Promo Code</div>
-            <div class="text-white/30 text-[10px] mt-0.5">Unlocks Test #3</div>
+            <div class="text-white/30 text-[10px] mt-0.5">Unlocks Mock Test 2</div>
           </div>
         </div>
       </div>
@@ -1512,39 +1512,6 @@ body.ud-on #chatFab .lb { display:none; }
   </div>
 </section>
 
-<!-- ========== HOW IT WORKS ========== -->
-<section class="py-10 px-4 bg-forest-900 lt-dark lt-soft">
-  <div class="max-w-5xl mx-auto">
-    <div class="text-center mb-8">
-      <div class="text-green-400 text-xs font-black tracking-widest mb-1.5" style="letter-spacing:3px">PROCESS</div>
-      <h2 data-i18n="process_title" class="text-white text-2xl font-black mb-1">How does it work?</h2>
-      <p data-i18n="process_sub" class="text-white/40 text-xs">Take the exam in 4 easy steps</p>
-    </div>
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-      <div class="text-center p-5 rounded-xl" style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07)">
-        <div class="w-10 h-10 rounded-full bg-forest-500 flex items-center justify-center text-lg font-black text-white mx-auto mb-3">1</div>
-        <h3 data-i18n="process_step1_title" class="text-white font-bold mb-1 text-xs">Choose a plan</h3>
-        <p data-i18n="process_step1_desc" class="text-white/35 text-xs leading-relaxed">Choose the package that suits you.</p>
-      </div>
-      <div class="text-center p-5 rounded-xl" style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07)">
-        <div class="w-10 h-10 rounded-full bg-forest-500 flex items-center justify-center text-lg font-black text-white mx-auto mb-3">2</div>
-        <h3 data-i18n="process_step2_title" class="text-white font-bold mb-1 text-xs">Make the payment</h3>
-        <p data-i18n="process_step2_desc" class="text-white/35 text-xs leading-relaxed">Pay with eSewa or Khalti.</p>
-      </div>
-      <div class="text-center p-5 rounded-xl" style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07)">
-        <div class="w-10 h-10 rounded-full bg-forest-500 flex items-center justify-center text-lg font-black text-white mx-auto mb-3">3</div>
-        <h3 data-i18n="process_step3_title" class="text-white font-bold mb-1 text-xs">Practise</h3>
-        <p data-i18n="process_step3_desc" class="text-white/35 text-xs leading-relaxed">Real timer, 4 sections, audio.</p>
-      </div>
-      <div class="text-center p-5 rounded-xl" style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07)">
-        <div class="w-10 h-10 rounded-full bg-forest-500 flex items-center justify-center text-lg font-black text-white mx-auto mb-3">4</div>
-        <h3 data-i18n="process_step4_title" class="text-white font-bold mb-1 text-xs">Pass!</h3>
-        <p data-i18n="process_step4_desc" class="text-white/35 text-xs leading-relaxed">Pass rate 90%+ — be confident!</p>
-      </div>
-    </div>
-  </div>
-</section>
-
 <!-- ========== PRICING — Interactive Plan Selector ========== -->
 <section id="sec-pricing" class="py-12 px-4" style="background:#f8faf8">
   <div class="max-w-4xl mx-auto">
@@ -1554,14 +1521,13 @@ body.ud-on #chatFab .lb { display:none; }
       <h2 data-i18n="pricing_title" class="text-gray-800 text-2xl font-black mb-1.5">Choose your plan</h2>
       <p data-i18n="pricing_sub" class="text-gray-400 text-xs">Pick one of the plans below and buy it</p>
       <div class="inline-flex items-center gap-3 mt-3 px-4 py-2 rounded-xl text-xs font-semibold flex-wrap justify-center" style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534">
-        <span data-i18n="pricing_free_badge">✅ Tests #1 &amp; #2 — Always FREE</span>
+        <span data-i18n="pricing_free_badge">✅ Mock Test 1 — FREE</span>
         <span class="opacity-40">|</span>
-        <span data-i18n="pricing_promo_badge">🎟️ Test #3 — FREE with Promo Code</span>
+        <span data-i18n="pricing_promo_badge">🎟️ Mock Test 2 — FREE with Promo Code</span>
         <button onclick="startFree()" data-i18n="pricing_try_free" class="px-3 py-1 rounded-lg text-white text-xs font-bold ml-1" style="background:#0b5e3f">Try Free →</button>
       </div>
     </div>
 
-    <p class="cp-note">📝 These plans unlock <b>mock tests only</b>. Grammar, Kanji and Vocabulary have their own plans below.</p>
     <!-- Plan Selector Cards — clickable -->
     <div class="grid md:grid-cols-3 gap-4 mb-8" id="planSelectorGrid">
 
@@ -1658,18 +1624,24 @@ body.ud-on #chatFab .lb { display:none; }
     </div>
 
     <!-- v2.8 Study plans -->
-    <div id="catPlansWrap" class="cp-wrap"></div>
+    <div id="catPlansWrap" class="cp-wrap" style="display:none!important" aria-hidden="true"></div>
 
     <!-- Promo -->
     <div id="sec-promo" class="mt-7 max-w-sm mx-auto text-center rounded-xl p-5 bg-forest-900 lt-dark lt-card">
       <div class="text-2xl mb-2">🎟️</div>
       <h3 class="text-white text-base font-bold mb-1">Have a promo code?</h3>
-      <p class="text-white/40 text-xs mb-4">Enter your code — get a discount or Test #3 FREE!</p>
+      <p class="text-white/40 text-xs mb-4">Enter your code — get a discount or Mock Test 2 FREE!</p>
       <div class="flex gap-2">
         <input id="promoInp" class="flex-1 px-3 py-2.5 rounded-lg text-sm font-semibold text-white outline-none" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15)" placeholder="Enter code...">
         <button onclick="applyPromo()" class="bg-forest-500 hover:bg-forest-400 text-white font-bold px-4 py-2.5 rounded-lg transition-colors text-sm">Apply →</button>
       </div>
       <div id="promoMsg" class="mt-2 text-xs font-semibold min-h-4"></div>
+    </div>
+
+    <!-- v2.18: How It Works (sano, promo box tala) -->
+    <div class="hiw" id="sec-how">
+      <div class="hiw-h"><span data-i18n="process_title">How does it work?</span> <small data-i18n="process_sub">Take the exam in 4 easy steps</small></div>
+      <div class="hiw-g"><div class="hiw-s"><span class="hiw-n">1</span><div><div class="hiw-t" data-i18n="process_step1_title">Choose a plan</div><div class="hiw-d" data-i18n="process_step1_desc">Choose the package that suits you.</div></div></div><div class="hiw-s"><span class="hiw-n">2</span><div><div class="hiw-t" data-i18n="process_step2_title">Make the payment</div><div class="hiw-d" data-i18n="process_step2_desc">Pay with eSewa or Khalti.</div></div></div><div class="hiw-s"><span class="hiw-n">3</span><div><div class="hiw-t" data-i18n="process_step3_title">Practise</div><div class="hiw-d" data-i18n="process_step3_desc">Real timer, 4 sections, audio.</div></div></div><div class="hiw-s"><span class="hiw-n">4</span><div><div class="hiw-t" data-i18n="process_step4_title">Pass!</div><div class="hiw-d" data-i18n="process_step4_desc">Pass rate 90%+ — be confident!</div></div></div></div>
     </div>
 
   </div>
@@ -1992,7 +1964,7 @@ const DEFAULT_PROMOS = {
 };
 const DEFAULT_FAQ = [
   {q:"What is JFT-Basic?",              a:"JFT-Basic (Japan Foundation Test for Basic Japanese) is a Japanese language test required for the Specified Skilled Worker visa in Japan. It is an A2-level exam — 250 full marks, 200 to pass."},
-  {q:"How many tests are free?",    a:"Test #1 and Test #2 are completely FREE — no payment needed. With a promo code, Test #3 is unlocked for free too!"},
+  {q:"How many tests are free?",    a:"Mock Test 1 is completely FREE — no payment needed. With a promo code, Mock Test 2 is unlocked for free too!"},
   {q:"How long do packages last?",    a:"Basic Plan (NPR 350) — 30 days, 15 tests. Standard Plan (NPR 500) — 45 days, 30 tests. Premium Plan (NPR 1000) — 60 days, all tests."},
   {q:"Can one plan be used on many devices?", a:"No. One subscription works on a limited number of devices. Your account is linked to the devices you log in from (device fingerprint + session token). To use another device, contact us to reset your devices."},
   {q:"How do I pay?",           a:"After choosing a plan you will see an eSewa or Khalti QR code. Scan it in the app and pay → submit the screenshot and transaction ID → you get access as soon as it is verified."},
@@ -2050,7 +2022,7 @@ const I18N = {
     process_step4_title: 'Pass!', process_step4_desc: 'Pass rate 90%+ — Be confident!',
     faq_title: 'Frequently Asked Questions', faq_sub: 'The most commonly asked questions',
     pricing_title: 'Choose Your Plan', pricing_sub: 'Select one of the plans below and buy',
-    pricing_free_badge: '✅ Tests #1 & #2 — Always FREE', pricing_promo_badge: '🎟️ Test #3 — FREE with Promo Code',
+    pricing_free_badge: '✅ Mock Test 1 — FREE', pricing_promo_badge: '🎟️ Mock Test 2 — FREE with Promo Code',
     pricing_try_free: 'Try Free →', pricing_most_popular: '⭐ MOST POPULAR',
     pricing_feat_audio: 'All 4 Sections + Audio', pricing_feat_score: 'Instant Score + Unlimited Retakes',
     pricing_feat_score_priority: 'Score Breakdown + Priority Support',
@@ -2072,7 +2044,7 @@ const I18N = {
     process_step4_title: 'उत्तीर्ण हुनुस्!', process_step4_desc: 'उत्तीर्ण दर ९०%+ — विश्वस्त हुनुस्!',
     faq_title: 'बारम्बार सोधिने प्रश्नहरू', faq_sub: 'The questions we are asked most',
     pricing_title: 'आफ्नो योजना छान्नुस्', pricing_sub: 'तलका योजना मध्ये एउटा छानेर किन्नुस्',
-    pricing_free_badge: '✅ परीक्षा #1 र #2 — सधैं निःशुल्क', pricing_promo_badge: '🎟️ परीक्षा #3 — प्रोमो ’sड निःशुल्क',
+    pricing_free_badge: '✅ मक टेस्ट १ — निःशुल्क', pricing_promo_badge: '🎟️ मक टेस्ट २ — प्रोमो कोडले निःशुल्क',
     pricing_try_free: 'निःशुल्क प्रयास  →', pricing_most_popular: '⭐ सबैभन्दा लोकप्रिय',
     pricing_feat_audio: '4 खण्ड + अडियो सबै समावेश', pricing_feat_score: 'तुरुन्त नतिजा + असीमित पुनः प्रयास',
     pricing_feat_score_priority: 'नतिजा विश्षण + प्राथमिकता सहयोग',
@@ -2094,7 +2066,7 @@ const I18N = {
     process_step4_title: '合格!', process_step4_desc: '合格率90%以上 — 自信を持って!',
     faq_title: 'よくある質問', faq_sub: '最もよく寄せられる質問',
     pricing_title: 'プランを選択', pricing_sub: '以下のプランから一つ選んで購入してください',
-    pricing_free_badge: '✅ テスト#1と#2 — 常に無料', pricing_promo_badge: '🎟️ テスト#3 — プロモコードで無料',
+    pricing_free_badge: '✅ 模擬テスト1 — 無料', pricing_promo_badge: '🎟️ 模擬テスト2 — プロモコードで無料',
     pricing_try_free: '無料で試す →', pricing_most_popular: '⭐ 人気No.1',
     pricing_feat_audio: '全4セクション + 音声', pricing_feat_score: '即時採点 + 無制限再受験',
     pricing_feat_score_priority: 'スコア分析 + 優先サポート',
@@ -3345,7 +3317,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
 // ===== APPLY SETTINGS =====
 
-const _NE2EN = {"पहिला १ Test बिल्कुल FREE, थप २ Promo Code ले FREE — अहिले नै सुरु गर्नुस्!":"First test 100% FREE, 2 more FREE with a promo code — start now!","Real exam जस्तै interface, timer, audio — घरैबाट practice गर्नुस्। Nepal बाट Japan जाने हजारौं students को भरोसाको platform।":"Real exam interface, timer and audio — practise from home. Trusted by thousands of students going from Nepal to Japan.","© 2024–2026 Kshetra Rawal. All Rights Reserved. 🇳🇵 Made for Nepal | 🇯🇵 Japan जाने सबैलाई शुभकामना!":"© 2024–2026 Kshetra Rawal. All Rights Reserved. 🇳🇵 Made for Nepal | 🇯🇵 Good luck to everyone going to Japan!","🎉 नयाँ mock tests आयो! NEPAL2025 code use गर्नुस् — Tests 1–5 FREE!":"🎉 New mock tests are here! Use code NEPAL2025 — Tests 1–5 FREE!","तपाईंको personal information (नाम, email) सुरक्षित राखिन्छ र कुनै third party लाई बेचिँदैन वा share गरिँदैन।":"Your personal information (name, email) is kept safe and is never sold or shared with third parties.","सबै payment transactions सुरक्षित रूपमा log हुन्छन्। Screenshot र Transaction ID verification पछि मात्र access activate गरिन्छ।":"All payments are logged securely. Access is activated only after the screenshot and transaction ID are verified.","Promo Code को misuse (अरूलाई share गर्ने, फर्जी प्रयोग, बारम्बार दुरुपयोग) भेटिएमा subscription रद्द गर्न सकिनेछ।":"If a promo code is misused (shared publicly, faked or abused repeatedly), the subscription may be cancelled.","यो platform नेपालमा लागू हुने कानुन अनुसार सञ्चालित छ। कुनै विवाद भएमा नेपालको कानुन बमोजिम समाधान गरिनेछ।":"This platform operates under the laws of Nepal. Any dispute will be resolved according to Nepali law.","यी Mock Tests केवल अभ्यास (practice) का लागि हुन्। यो official JFT-Basic exam वा official result होइन। Actual exam को लागि official JFT website हेर्नुस्।":"These mock tests are for practice only. They are not the official JFT-Basic exam or an official result. For the real exam, see the official JFT website.","JFT Basic के हो?":"What is JFT-Basic?","JFT (Japanese Foundation Test) Basic एउटा जापानी भाषा परीक्षा हो जुन Japan मा Specified Skilled Worker visa को लागि आवश्यक छ। यो A2 level को exam हो — 250 full marks, 200 pass mark।":"JFT-Basic (Japan Foundation Test for Basic Japanese) is a Japanese language test required for the Specified Skilled Worker visa in Japan. It is an A2-level exam — 250 full marks, 200 to pass.","Free मा कति tests पाइन्छ?":"How many tests are free?","Test #1 र Test #2 — बिल्कुल FREE, कुनै login वा payment आवश्यक छैन। Promo code apply गरेपछि Test #3 पनि FREE unlock हुन्छ!":"Test #1 and Test #2 are completely FREE — no payment needed. With a promo code, Test #3 is unlocked for free too!","Packages कति दिनको हुन्छ?":"How long do packages last?","Basic Plan (NPR 350) — 30 दिन, 15 tests। Standard Plan (NPR 500) — 45 दिन, 30 tests। Premium Plan (NPR 1000) — 60 दिन, सबै tests access।":"Basic Plan (NPR 350) — 30 days, 15 tests. Standard Plan (NPR 500) — 45 days, 30 tests. Premium Plan (NPR 1000) — 60 days, all tests.","एउटै plan धेरै device मा चल्छ?":"Can one plan be used on many devices?","चल्दैन। एउटा subscription एउटै device मा मात्र चल्छ। Account पहिलो login भएको device मा bind हुन्छ (device fingerprint + session token)। अर्को device मा चलाउन Owner लाई सम्पर्क गरेर device reset गराउनुपर्छ।":"No. One subscription works on a limited number of devices. Your account is linked to the devices you log in from (device fingerprint + session token). To use another device, contact us to reset your devices.","Payment कसरी गर्ने?":"How do I pay?","Plan select गरेपछि eSewa वा Khalti को QR Code देखिन्छ। App बाट QR Scan गरी payment गर्नुस् → Screenshot र Transaction ID submit गर्नुस् → verify भएपछि access तुरुन्त मिल्छ।":"After choosing a plan you will see an eSewa or Khalti QR code. Scan it in the app and pay → submit the screenshot and transaction ID → you get access as soon as it is verified.","Promo code कहाँबाट पाइन्छ?":"Where can I get a promo code?","Teachers, friends वा special events बाट दिइन्छ। Pricing section को promo box मा code हाल्नुस् — discount वा test unlock पाउनुहुन्छ।":"Promo codes are shared by teachers, friends or at special events. Enter the code in the promo box in the pricing section to get a discount or unlock tests.","Mock tests कसरी access गर्ने?":"How do I get access to the mock tests?","Register/Login गर्नुस् → Plan select गरी payment गर्नुस् → Screenshot WhatsApp मा पठाउनुस् → तुरुन्त access मिल्छ। PC बाट दिन recommend।":"Sign up / log in → choose a plan and pay → submit the payment screenshot → get access as soon as it is verified. We recommend taking tests on a PC.","JFT exam को format के हो?":"What is the JFT exam format?","JFT-Basic मा ४ sections छन्: Listening (聴解), Reading (読解), Grammar (文法), र Vocabulary (語彙)। प्रत्येक section time-limited हुन्छ।":"JFT-Basic has 4 sections: Script & Vocabulary, Conversation & Expression, Listening and Reading. Each section is timed.","🎟️ NPR 100 discount apply भयो!":"🎟️ NPR 100 discount applied!","🎟️ NPR 100 OFF — Friend code! + Mock Test #3 FREE!":"🎟️ NPR 100 OFF — Friend code! + Mock Test #3 FREE!","🎉 Mock Test #3 FREE unlock भयो!":"🎉 Mock Test #3 unlocked for FREE!","✅ सबै tests unlock भयो!":"✅ All tests unlocked!","✅ Tests 1–5 unlock भयो!":"✅ Tests 1–5 unlocked!"};
+const _NE2EN = {"पहिला १ Test बिल्कुल FREE, थप २ Promo Code ले FREE — अहिले नै सुरु गर्नुस्!":"First test 100% FREE, 2 more FREE with a promo code — start now!","Real exam जस्तै interface, timer, audio — घरैबाट practice गर्नुस्। Nepal बाट Japan जाने हजारौं students को भरोसाको platform।":"Real exam interface, timer and audio — practise from home. Trusted by thousands of students going from Nepal to Japan.","© 2024–2026 Kshetra Rawal. All Rights Reserved. 🇳🇵 Made for Nepal | 🇯🇵 Japan जाने सबैलाई शुभकामना!":"© 2024–2026 Kshetra Rawal. All Rights Reserved. 🇳🇵 Made for Nepal | 🇯🇵 Good luck to everyone going to Japan!","🎉 नयाँ mock tests आयो! NEPAL2025 code use गर्नुस् — Tests 1–5 FREE!":"🎉 New mock tests are here! Use code NEPAL2025 — Tests 1–5 FREE!","तपाईंको personal information (नाम, email) सुरक्षित राखिन्छ र कुनै third party लाई बेचिँदैन वा share गरिँदैन।":"Your personal information (name, email) is kept safe and is never sold or shared with third parties.","सबै payment transactions सुरक्षित रूपमा log हुन्छन्। Screenshot र Transaction ID verification पछि मात्र access activate गरिन्छ।":"All payments are logged securely. Access is activated only after the screenshot and transaction ID are verified.","Promo Code को misuse (अरूलाई share गर्ने, फर्जी प्रयोग, बारम्बार दुरुपयोग) भेटिएमा subscription रद्द गर्न सकिनेछ।":"If a promo code is misused (shared publicly, faked or abused repeatedly), the subscription may be cancelled.","यो platform नेपालमा लागू हुने कानुन अनुसार सञ्चालित छ। कुनै विवाद भएमा नेपालको कानुन बमोजिम समाधान गरिनेछ।":"This platform operates under the laws of Nepal. Any dispute will be resolved according to Nepali law.","यी Mock Tests केवल अभ्यास (practice) का लागि हुन्। यो official JFT-Basic exam वा official result होइन। Actual exam को लागि official JFT website हेर्नुस्।":"These mock tests are for practice only. They are not the official JFT-Basic exam or an official result. For the real exam, see the official JFT website.","JFT Basic के हो?":"What is JFT-Basic?","JFT (Japanese Foundation Test) Basic एउटा जापानी भाषा परीक्षा हो जुन Japan मा Specified Skilled Worker visa को लागि आवश्यक छ। यो A2 level को exam हो — 250 full marks, 200 pass mark।":"JFT-Basic (Japan Foundation Test for Basic Japanese) is a Japanese language test required for the Specified Skilled Worker visa in Japan. It is an A2-level exam — 250 full marks, 200 to pass.","Free मा कति tests पाइन्छ?":"How many tests are free?","Mock Test 1 — बिल्कुल FREE, कुनै payment आवश्यक छैन। Promo code apply गरेपछि Mock Test 2 पनि FREE unlock हुन्छ!":"Mock Test 1 is completely FREE — no payment needed. With a promo code, Mock Test 2 is unlocked for free too!","Packages कति दिनको हुन्छ?":"How long do packages last?","Basic Plan (NPR 350) — 30 दिन, 15 tests। Standard Plan (NPR 500) — 45 दिन, 30 tests। Premium Plan (NPR 1000) — 60 दिन, सबै tests access।":"Basic Plan (NPR 350) — 30 days, 15 tests. Standard Plan (NPR 500) — 45 days, 30 tests. Premium Plan (NPR 1000) — 60 days, all tests.","एउटै plan धेरै device मा चल्छ?":"Can one plan be used on many devices?","चल्दैन। एउटा subscription एउटै device मा मात्र चल्छ। Account पहिलो login भएको device मा bind हुन्छ (device fingerprint + session token)। अर्को device मा चलाउन Owner लाई सम्पर्क गरेर device reset गराउनुपर्छ।":"No. One subscription works on a limited number of devices. Your account is linked to the devices you log in from (device fingerprint + session token). To use another device, contact us to reset your devices.","Payment कसरी गर्ने?":"How do I pay?","Plan select गरेपछि eSewa वा Khalti को QR Code देखिन्छ। App बाट QR Scan गरी payment गर्नुस् → Screenshot र Transaction ID submit गर्नुस् → verify भएपछि access तुरुन्त मिल्छ।":"After choosing a plan you will see an eSewa or Khalti QR code. Scan it in the app and pay → submit the screenshot and transaction ID → you get access as soon as it is verified.","Promo code कहाँबाट पाइन्छ?":"Where can I get a promo code?","Teachers, friends वा special events बाट दिइन्छ। Pricing section को promo box मा code हाल्नुस् — discount वा test unlock पाउनुहुन्छ।":"Promo codes are shared by teachers, friends or at special events. Enter the code in the promo box in the pricing section to get a discount or unlock tests.","Mock tests कसरी access गर्ने?":"How do I get access to the mock tests?","Register/Login गर्नुस् → Plan select गरी payment गर्नुस् → Screenshot WhatsApp मा पठाउनुस् → तुरुन्त access मिल्छ। PC बाट दिन recommend।":"Sign up / log in → choose a plan and pay → submit the payment screenshot → get access as soon as it is verified. We recommend taking tests on a PC.","JFT exam को format के हो?":"What is the JFT exam format?","JFT-Basic मा ४ sections छन्: Listening (聴解), Reading (読解), Grammar (文法), र Vocabulary (語彙)। प्रत्येक section time-limited हुन्छ।":"JFT-Basic has 4 sections: Script & Vocabulary, Conversation & Expression, Listening and Reading. Each section is timed.","🎟️ NPR 100 discount apply भयो!":"🎟️ NPR 100 discount applied!","🎟️ NPR 100 OFF — Friend code! + Mock Test #3 FREE!":"🎟️ NPR 100 OFF — Friend code! + Mock Test #3 FREE!","🎉 Mock Test #3 FREE unlock भयो!":"🎉 Mock Test #3 unlocked for FREE!","✅ सबै tests unlock भयो!":"✅ All tests unlocked!","✅ Tests 1–5 unlock भयो!":"✅ Tests 1–5 unlocked!"};
 function _engLegacy() {
   try {
     for (const k in APP.settings) if (typeof APP.settings[k] === 'string' && _NE2EN[APP.settings[k]]) APP.settings[k] = _NE2EN[APP.settings[k]];
@@ -3406,9 +3378,10 @@ function renderSocialIcons() {
 
 // ===== APPEARANCE =====
 /* v2 */ function applyAppearance() {
-  APP.dark = false;
-  document.body.classList.remove('dm');
-  document.body.classList.add('lt');
+  let dk = false; try { dk = localStorage.getItem('jft_dark') === '1'; } catch (_) {}
+  APP.dark = dk && !APP.isOwner;   // v2.19: student le dashboard bata Dark mode on garchha — sabai page ma (yo device ma matra)
+  document.body.classList.toggle('dm', APP.dark);
+  document.body.classList.toggle('lt', !APP.dark);
   const ov = document.getElementById('boverlay');
   if (ov) ov.style.background = APP.bright < 100 ? `rgba(0,0,0,${(100 - APP.bright) / 200})` : 'rgba(0,0,0,0)';
 }
@@ -3463,7 +3436,7 @@ const GATE_IDS = ['annBar', 'sec-hero', 'sec-tests', 'sec-pricing', 'sec-reviews
     na.classList.add('hidden'); nu.classList.remove('hidden'); nu.classList.add('flex');
     document.getElementById('navNm').textContent = nm;   // v2.7: पूरा नाम
     const av = document.getElementById('navAv');
-    if (av) av.textContent = nm[0].toUpperCase();
+    if (av) { if (u.picture) av.innerHTML = `<img src="${_esc(u.picture)}" alt="" referrerpolicy="no-referrer" style="width:100%;height:100%;border-radius:50%;object-fit:cover" onerror="this.parentNode.textContent='${_esc(nm[0].toUpperCase())}'">`; else av.textContent = nm[0].toUpperCase(); }   // v2.18: Gmail photo
     // पुरानो user bar (अब लुकाइए’s) — अरू code  प्रयोग गर्ने भएका value भने राखिन्छ
     document.getElementById('ubName').textContent = nm;
     document.getElementById('ubEmail').textContent = APP.user;
@@ -5295,7 +5268,7 @@ function initFacebookLogin() {
   u.emailVerified = true;
   if (isNew) {
     fbPushNotification('owner', 'user', '🆕 New student', `${profile.name} (${em}) signed up with ${profile.provider === 'google' ? 'Google' : profile.provider}.`);
-    _sendOwnerEmail('🆕 New student signed up', `${_esc(profile.name)} (${_esc(em)}) signed up with ${profile.provider === 'google' ? 'Google' : _esc(profile.provider)} — ${new Date().toLocaleString()}`);
+    /* v2.18: signup email band (Gmail limit bachaune) — Owner Panel notification matra */ void 0 && _sendOwnerEmail('🆕 New student signed up', `${_esc(profile.name)} (${_esc(em)}) signed up with ${profile.provider === 'google' ? 'Google' : _esc(profile.provider)} — ${new Date().toLocaleString()}`);
   }
   bindDevice(u);
   APP.user = em;
@@ -5509,6 +5482,12 @@ function applyProfilePromo() {
   renderUserDash();
 }
 /* v2 */ function toggleDark() { applyAppearance(); }
+function toggleDarkMode() {
+  const on = !document.body.classList.contains('dm');
+  try { localStorage.setItem('jft_dark', on ? '1' : '0'); } catch (_) {}
+  applyAppearance();
+  if (document.body.classList.contains('ud-on')) renderUserDash();
+}
 function setBright(v) { APP.bright = parseInt(v); _set('jft_bright', APP.bright); document.getElementById('brVal').textContent = v + '%'; applyAppearance(); }
 function doResetProgress() { if (APP.user) { APP.users[APP.user].completed = []; save('users'); } closeModal('profileModal'); renderTests(); alert('✅ Progress reset!'); }
 
@@ -8659,7 +8638,7 @@ async function _finishRegistration(em, name) {
   bindDevice(u);
   if (typeof fbPushSingleUser === 'function') await Promise.race([fbPushSingleUser(em), new Promise(r => setTimeout(r, 4000))]);
   fbPushNotification('owner', 'user', '🆕 New student', `${name || u.name} (${em}) just signed up.`);
-  _sendOwnerEmail('🆕 New student signed up', `${_esc(name || u.name)} (${_esc(em)}) created an account — ${new Date().toLocaleString()}`);
+  /* v2.18: signup email band (Gmail limit bachaune) — Owner Panel notification matra */ void 0 && _sendOwnerEmail('🆕 New student signed up', `${_esc(name || u.name)} (${_esc(em)}) created an account — ${new Date().toLocaleString()}`);
   _completeLogin(em, `✅ Your account is ready. Welcome, ${(name || u.name || '').split(' ')[0]}!`);
 }
 
@@ -8808,6 +8787,7 @@ function showUserDash(on) {
 function _applyRoute() {
   const on = !!APP.user && !APP.isOwner && location.hash === '#dashboard';
   document.body.classList.toggle('ud-on', on);
+  try { applyAppearance(); } catch (_) {}   // v2.19: dark mode dashboard ma matra
   if (on) renderUserDash();
 }
 
@@ -9005,6 +8985,8 @@ function _buildUserDashHTML(email, opts) {
       <div class="usb-user"><span class="av">${u.picture ? `<img src="${_esc(u.picture)}" alt="" referrerpolicy="no-referrer">` : _initial(u.name || email)}</span>
         <div class="mn"><div class="t">${_esc(u.name || email)}</div><div class="s">${_esc(plan === 'free' ? 'Free plan' : (plan.charAt(0).toUpperCase() + plan.slice(1)) + (expired ? ' · expired' : ' plan'))}</div></div></div>
       <nav class="usb-nav">
+        ${navItem('profile', u.picture && !pv ? `<img src="${_esc(u.picture)}" alt="" referrerpolicy="no-referrer" style="width:20px;height:20px;border-radius:50%;object-fit:cover;vertical-align:middle">` : '👤', 'Profile')}
+        <button class="usb-item" onclick="showUserDash(false)"${dis}><span class="ic">🏠</span><span class="lb">Home page</span></button>
         ${navItem('home', '📊', 'Dashboard')}
         ${navItem('tests', '📝', 'Mock Tests')}
         ${exams.map(x => navItem('exam:' + x.key, _esc(x.icon || '📝'), _esc(x.name), (x.tests || []).filter(t => !t.hidden).length || '')).join('')}
@@ -9013,9 +8995,8 @@ function _buildUserDashHTML(email, opts) {
         ${navItem('payments', '💳', 'Payments', pend.length)}
         ${navItem('notifs', '🔔', 'Notifications', unread)}
         <button class="usb-item" onclick="openChat()"${dis}><span class="ic">💬</span><span class="lb">Chat with us</span>${!pv && typeof _chatThread !== 'undefined' && _chatThread && _chatThread.unreadUser ? `<span class="cnt">${_chatThread.unreadUser}</span>` : ''}</button>
-        <button class="usb-item" onclick="_udGoProfile()"${dis}><span class="ic">👤</span><span class="lb">Profile</span></button>
+        <button class="usb-item" onclick="toggleDarkMode()"${dis}><span class="ic">${document.body.classList.contains('dm') ? '☀️' : '🌙'}</span><span class="lb">${document.body.classList.contains('dm') ? 'Light mode' : 'Dark mode'}</span></button>
         <div class="usb-sep"></div>
-        <button class="usb-item" onclick="showUserDash(false)"${dis}><span class="ic">🏠</span><span class="lb">Home page</span></button>
         <button class="usb-item danger" onclick="doLogout()"${dis}><span class="ic">⏻</span><span class="lb">Log out</span></button>
       </nav>
     </aside>`;
@@ -9049,7 +9030,7 @@ function _buildUserDashHTML(email, opts) {
     const nextTest = tests.find(t => can(t) && !done.includes(t.id));
     body = `
       ${head(pv ? _esc(u.name || email) : `Hi, ${_esc(u.name || first)} 👋`, `<span>${_esc(pv ? email : (u.name || first))}</span>${pv ? `<span class="chip mut">Joined ${_fmtDate(u.joined)}</span>` : `<span id="udLive">${_livePillHTML(_udLiveLastSync)}</span>`}`,
-        nextTest ? `<button class="btn-sm pri" onclick="openTest(${nextTest.id})"${dis}>▶ Continue: Mock Test #${nextTest.id}</button>` : '')}
+        `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn-sm ghost ud-dm-btn" onclick="toggleDarkMode()"${dis} title="Dark mode">${document.body.classList.contains('dm') ? '☀️ Light' : '🌙 Dark'}</button>${nextTest ? `<button class="btn-sm pri" onclick="openTest(${nextTest.id})"${dis}>▶ Continue: Mock Test #${nextTest.id}</button>` : ''}</div>`)}
       ${banners.join('')}
       <div class="ud-top">
         <div class="plan-card">
@@ -9069,7 +9050,10 @@ function _buildUserDashHTML(email, opts) {
         ${tile('tests', '📝', 'Mock Tests', tests.length, `${avail.length} open · ${done.length} done`)}
         ${exams.map(x => { const xt = (x.tests || []).filter(t => !t.hidden); const op = xt.filter(t => _examCan(u, x, t)).length; return tile('exam:' + x.key, _esc(x.icon || '📝'), x.name, xt.length, xt.length ? `${op} open` : 'Coming soon'); }).join('')}
       </div>
-      ${pv ? '' : `<section class="ud-profile" id="udProfile"><div class="sec-label" style="margin-top:18px">👤 My profile</div>${_profileHTML()}</section>`}`;
+`;
+  } else if (tab === 'profile') {   // v2.18: Profile aafnai tab ma
+    body = pv ? `${head('👤 Profile', 'The student\'s own profile page (name, password, promo code).')}<div class="panel"><div class="empty">Profile settings are private to the student.</div></div>`
+      : `<section class="ud-profile" id="udProfile">${_profileHTML()}</section>`;
   } else if (tab === 'tests') {
     const tf = st._udFilter || 'all';
     let list = tests;
@@ -9480,7 +9464,7 @@ async function sendChat(img) {
     inp.value = '';
     // Owner लाई Gmail मा पनि खबर — तर 1० मिनेटभित्र दोहोरिएर होइन
     if (!(prevFrom === 'user' && prevAt && Date.now() - new Date(prevAt) < 600000)) {
-      _sendOwnerEmail('💬 New chat message from ' + (u.name || me), `<b>${_esc(u.name || me)}</b> (${_esc(me)}) wrote:<br><br>${text ? _esc(text.slice(0, 500)) : '📷 a photo'}<br><br>Reply in Owner Panel → Messages.`);
+      /* v2.19: chat email band (Gmail limit bachaune) — Owner Panel ma chat ra 🔔 aaunchha */ void 0 && _sendOwnerEmail('💬 New chat message from ' + (u.name || me), `<b>${_esc(u.name || me)}</b> (${_esc(me)}) wrote:<br><br>${text ? _esc(text.slice(0, 500)) : '📷 a photo'}<br><br>Reply in Owner Panel → Messages.`);
     }
     fbPushNotification('owner', 'chat', '💬 New message', `${u.name || me}: ${text ? text.slice(0, 80) : '📷 Photo'}`);
   } catch (e) {
@@ -10436,7 +10420,7 @@ async function _secAfterSignIn(em, opts) {
   } else bindDevice(u);
   if (opts.isNew) {
     fbPushNotification('owner', 'user', '🆕 New student', `${u.name} (${em}) just signed up${opts.provider === 'google' ? ' with Google' : ''}.`);
-    _sendOwnerEmail('🆕 New student signed up', `${_esc(u.name)} (${_esc(em)}) created an account — ${new Date().toLocaleString()}`);
+    /* v2.18: signup email band (Gmail limit bachaune) — Owner Panel notification matra */ void 0 && _sendOwnerEmail('🆕 New student signed up', `${_esc(u.name)} (${_esc(em)}) created an account — ${new Date().toLocaleString()}`);
   }
   _completeLogin(em, opts.toast || (opts.isNew ? `✅ Your account is ready. Welcome, ${(u.name || '').split(' ')[0]}!` : `🎉 Welcome back, ${(u.name || '').split(' ')[0] || 'friend'}!`));
   return true;
@@ -10889,10 +10873,9 @@ function _ouManualPay(em, info) {
 function _udGoProfile() {
   if (!APP.user || APP.isOwner) return;
   try { closeModal('profileModal'); } catch (_) {}
-  APP._udTab = 'home';
+  APP._udTab = 'profile';   // v2.18
   showUserDash(true);
   renderUserDash();
-  setTimeout(() => { const el = document.getElementById('udProfile'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 120);
 }
 
 /* ── Save QR ── */
@@ -11289,5 +11272,34 @@ body.has-notice.gate #authModal{top:var(--notice-h,0px)!important}
   if (document.body) show(); else document.addEventListener('DOMContentLoaded', show);
 })();
 </script>
+<style id="v218css">
+/* v2.18: How It Works — sano */
+.hiw{max-width:760px;margin:22px auto 0;padding:14px 16px;border:1px solid var(--line,#e3ebe6);border-radius:14px;background:var(--surface,#fff)}
+.hiw-h{text-align:center;font-weight:800;font-size:14px;color:var(--t1,#10201a);margin-bottom:10px}
+.hiw-h small{display:block;font-weight:500;font-size:11.5px;color:var(--t3,#7b8b83);margin-top:2px}
+.hiw-g{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.hiw-s{display:flex;gap:8px;align-items:flex-start;padding:8px;border-radius:10px;background:var(--soft,#f5f8f6)}
+.hiw-n{width:22px;height:22px;border-radius:50%;background:#0b5e3f;color:#fff;font-weight:800;font-size:11.5px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.hiw-t{font-size:12px;font-weight:800;color:var(--t1,#10201a);line-height:1.25}
+.hiw-d{font-size:11px;color:var(--t3,#7b8b83);line-height:1.35;margin-top:1px}
+@media (max-width:640px){.hiw-g{grid-template-columns:1fr 1fr}}
+body.dm .hiw-s{background:var(--surface-2)}
+/* v2.18: Profile — compact */
+.ud-profile .pf{padding:0!important;overflow:hidden;max-width:640px!important}
+.ud-profile .pf-head{padding:14px 16px;gap:12px}
+.ud-profile .pf-av{width:46px;height:46px;font-size:19px}
+.ud-profile .pf-name{font-size:16px}
+.ud-profile .pf-mail{font-size:12px}
+.ud-profile .pf-chips{margin-top:5px}
+.ud-profile .pf-sec{padding:10px 16px}
+.ud-profile .pf-lbl{font-size:10.5px;margin-bottom:5px}
+.ud-profile .pf-in{padding:8px 10px;font-size:13.5px}
+.ud-profile .pf-btn{padding:8px 13px;font-size:13px}
+.ud-profile .pf-planname{font-size:15px}
+.ud-profile .pf-sub{font-size:12px}
+.ud-profile .pf-actions{padding:10px 16px 14px}
+.ud-profile .pf-ghost{padding:8px;font-size:12.5px}
+#navAv{overflow:hidden}
+</style>
 </body>
 </html>
