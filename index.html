@@ -9,7 +9,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>JFT MOCK TEST | JFT-Basic Mock Tests Nepal</title>
-<meta name="jft-build" content="v2.19.1 — menu: Dashboard, Profile, Mock Tests, Home page">
+<meta name="jft-build" content="v2.19.2 — small study tiles incl. Grammar/Kanji/Vocabulary">
 <script src="https://cdn.tailwindcss.com"></script>
 <!-- ═══ Firebase SDK (Realtime Cloud Sync) — defer  page slow हुँदैन ═══ -->
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -9049,6 +9049,7 @@ function _buildUserDashHTML(email, opts) {
       <div class="study-grid">
         ${tile('tests', '📝', 'Mock Tests', tests.length, `${avail.length} open · ${done.length} done`)}
         ${exams.map(x => { const xt = (x.tests || []).filter(t => !t.hidden); const op = xt.filter(t => _examCan(u, x, t)).length; return tile('exam:' + x.key, _esc(x.icon || '📝'), x.name, xt.length, xt.length ? `${op} open` : 'Coming soon'); }).join('')}
+        ${cats.map(c => { const its = itemsOf(c.key); const op = its.filter(i => canC(i, c.key)).length; return tile('cat:' + c.key, _esc(c.icon || '📁'), c.name || c.key, its.length, its.length ? `${op} open` : 'Coming soon'); }).join('')}
       </div>
 `;
   } else if (tab === 'profile') {   // v2.18: Profile aafnai tab ma
@@ -11300,6 +11301,14 @@ body.dm .hiw-s{background:var(--surface-2)}
 .ud-profile .pf-actions{padding:10px 16px 14px}
 .ud-profile .pf-ghost{padding:8px;font-size:12.5px}
 #navAv{overflow:hidden}
+/* v2.19.2: Study tiles — sano, sabai (Mock, exam, Grammar, Kanji, Vocabulary) */
+.study-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))!important;gap:10px!important}
+.study-tile{padding:12px 14px!important;gap:2px!important;border-radius:14px!important}
+.study-tile .st-ic{font-size:20px!important;margin-bottom:2px!important}
+.study-tile .st-n{font-size:13.5px!important}
+.study-tile .st-c{font-size:20px!important}
+.study-tile .st-s{font-size:11.5px!important}
+@media (max-width:640px){.study-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 </style>
 </body>
 </html>
