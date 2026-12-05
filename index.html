@@ -9,7 +9,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>JFT MOCK TEST | JFT-Basic Mock Tests Nepal</title>
-<meta name="jft-build" content="v2.19.3 — payment email to owner fixed">
+<meta name="jft-build" content="v2.20 — payment saved to cloud before success; unsent payments auto-resend">
 <script src="https://cdn.tailwindcss.com"></script>
 <!-- ═══ Firebase SDK (Realtime Cloud Sync) — defer  page slow हुँदैन ═══ -->
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -4466,7 +4466,7 @@ function renderPayStep2() {
       <!-- Buttons -->
       <div class="flex gap-3">
         <button onclick="renderPayStep1()" class="flex-1 py-3 rounded-xl text-sm font-bold border-2 border-gray-200 text-gray-600 hover:border-gray-300 transition-colors">← Back</button>
-        <button onclick="submitPayment()" class="flex-1 py-3 rounded-xl text-sm font-black text-white transition-all hover:opacity-90" style="background:#0b5e3f">
+        <button id="paySubmitBtn" onclick="submitPayment()" class="flex-1 py-3 rounded-xl text-sm font-black text-white transition-all hover:opacity-90" style="background:#0b5e3f">
           📤 Submit →
         </button>
       </div>
@@ -4502,7 +4502,7 @@ function handleScreenshot(inp) {
 }
 
 /* ── Submit payment record ── */
-function submitPayment() {
+async function submitPayment() {
   const txn = document.getElementById('txnIdInp')?.value?.trim();
   const errEl = document.getElementById('payErr');
 
@@ -4549,20 +4549,82 @@ function submitPayment() {
     examTier:     p?.examTier || null,
   };
 
-  APP.payments.push(record);
+  // v2.20: pahile cloud ma pugna nasakeko usai txn ko payment chha bhane naya nabanaune — tyahi feri pathaune
+  const _pushedNow = _payPushedSet();
+  const _old = APP.payments.find(x => x.userEmail === APP.user && x.status === 'pending' && x.txnId === txn && !_pushedNow.has(x.id));
+  if (_old) { _old.screenshotB64 = _payScreenshot; _old.notifyPending = true; }
+  else {
+    record.notifyPending = true;     // owner lai notification/email cloud ma pugepachhi matra
+    APP.payments.push(record);
+    // Promo log मा Applied Plan + Discount Applied update गर्ने
+    if (p?.promo) markPromoPurchase(p.promo, p?.name || p?.key || '', Math.max(0, (p?.orig || 0) - fin));
+  }
+  const rec = _old || record;
   save('payments');
-  if (typeof fbPushSinglePayment === 'function') fbPushSinglePayment(record.id);   // 🚀 right away, अरूलाई नपर्खी
 
-  // Promo log मा Applied Plan + Discount Applied update गर्ने
-  if (p?.promo) markPromoPurchase(p.promo, p?.name || p?.key || '', Math.max(0, (p?.orig || 0) - fin));
-
-  fbPushNotification('owner', 'payment', '💳 New payment', `${record.userName} — NPR ${fin} (${record.planName}) — please verify.`);
-  // 🔔 सबैभन्दा जरूरी event भए’s in-app ’s साथै email मा पनि (Worker configured भए मात्र)
-  // v2.19.3: login token sahit pathaune — token bina Worker le email rokthyo (401)
-  try { _sendOwnerEmail('💳 New payment — JFT Mock Test', `${_esc(record.userName)} (${_esc(record.userEmail)}) — NPR ${fin} — ${_esc(record.planName)}. Please verify it in the Owner Panel.`); } catch (_) {}
+  // v2.20: payment Firestore ma pakka pugepachhi matra "Submitted" — pahile email janthyo tara payment harauthyo
+  const btn = document.getElementById('paySubmitBtn');
+  const btnHTML = btn ? btn.innerHTML : '';
+  if (btn) { btn.disabled = true; btn.style.opacity = '.7'; btn.innerHTML = '⏳ Sending…'; }
+  const ok = await _payPushReliable(rec.id);
+  if (btn) { btn.disabled = false; btn.style.opacity = ''; btn.innerHTML = btnHTML; }
+  if (!ok) {
+    errEl.innerHTML = '❌ Your payment could not reach our server. Please check your internet and press <b>Submit</b> again.<br><span class="text-gray-500">भुक्तानी server मा पुगेन। Internet जाँचेर फेरि <b>Submit</b> थिच्नुहोस्। फेरि पनि नभए browser को site data / cache clear गरेर प्रयास गर्नुहोस्।</span>';
+    errEl.classList.remove('hidden');
+    return;
+  }
+  _payNotifyOwner(rec);
 
   // Show Step 3
-  renderPayStep3(record.id);
+  renderPayStep3(rec.id);
+}
+
+// v2.20: Firestore ready hune parkhine, ani server le save gareko pakka bhae matra true
+async function _payPushReliable(id, timeoutMs = 25000) {
+  const t0 = Date.now();
+  while (!_fbReady && Date.now() - t0 < 10000) await new Promise(r => setTimeout(r, 300));
+  if (!_fbReady || !_fbDB) return false;
+  const p = APP.payments.find(x => x.id === id); if (!p) return false;
+  try {
+    const { notifyPending, ...data } = p;
+    await Promise.race([
+      _fbDB.collection('jft_payments').doc(p.id).set(_payCloudData(data), { merge: true }),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs)),
+    ]);
+    _payMarkPushed(p.id);
+    return true;
+  } catch (e) { console.warn('🔴 payment cloud save fail:', p.id, e.code || e.message); return false; }
+}
+
+// v2.20: owner lai in-app notification + email — payment cloud ma pugepachhi matra
+function _payNotifyOwner(rec) {
+  if (!rec) return;
+  const sendEmail = !!rec.notifyPending;
+  delete rec.notifyPending; save('payments');
+  fbPushNotification('owner', 'payment', '💳 New payment', `${rec.userName} — NPR ${rec.amount} (${rec.planName}) — please verify.`);
+  // v2.19.3: login token sahit pathaune — token bina Worker le email rokthyo (401)
+  if (sendEmail) { try { _sendOwnerEmail('💳 New payment — JFT Mock Test', `${_esc(rec.userName)} (${_esc(rec.userEmail)}) — NPR ${rec.amount} — ${_esc(rec.planName)}. Please verify it in the Owner Panel.`); } catch (_) {} }
+}
+
+// v2.20: site khulda student ko cloud ma napugeko pending payment afai feri pathaune
+let _payResendRunning = false;
+async function _payResendUnsent() {
+  if (_payResendRunning || !APP.user || APP.isOwner) return;
+  _payResendRunning = true;
+  try {
+    const pushed = _payPushedSet();
+    const list = APP.payments.filter(x => x.userEmail === APP.user && x.status === 'pending' && !pushed.has(x.id));
+    for (const rec of list) {
+      // cloud ma pahile nai chha bhane (arko device bata) feri pathaunu pardaina
+      try { const d = await _fbDB.collection('jft_payments').doc(rec.id).get({ source: 'server' }); if (d.exists) { _payMarkPushed(rec.id); delete rec.notifyPending; continue; } } catch (_) {}
+      if (!rec.screenshotB64) continue;   // photo nai chhaina bhane pathauna mildaina
+      if (await _payPushReliable(rec.id)) {
+        if (!('notifyPending' in rec)) rec.notifyPending = true;   // v2.20 bhanda agadi ko: email pahile gae pani payment aba matra dekhinchha bhanera feri email
+        _payNotifyOwner(rec);
+        try { showToast('✅ Your earlier payment was sent for review.', 'success'); } catch (_) {}
+      }
+    }
+  } finally { _payResendRunning = false; }
 }
 
 /* ─────────────────────────────────────────
@@ -8657,6 +8719,7 @@ function _payPushedSet() { return new Set(_get('jft_pay_pushed', [])); }
 function _payMarkPushed(id) { const s = _payPushedSet(); if (!s.has(id)) { s.add(id); _set('jft_pay_pushed', [...s].slice(-300)); } }
 
 function _payCloudData(p) {
+  if (p && 'notifyPending' in p) { const { notifyPending, ...r } = p; p = r; }   // v2.20: local-matra flag
   if (JSON.stringify(p).length > 900000) { const { screenshotB64, ...rest } = p; return { ...rest, screenshotSyncSkipped: true }; }
   return p;
 }
@@ -8741,6 +8804,7 @@ function fbWatchMyPayments(_retries = 5) {
     setTimeout(() => fbWatchMyPayments(_retries - 1), 500);
     return;
   }
+  setTimeout(() => { _payResendUnsent().catch(() => {}); }, 3000);   // v2.20
   const me = APP.user;
   try {
     _fbMyPaysUnsub = _fbDB.collection('jft_payments').where('userEmail', '==', me).onSnapshot(snap => {
